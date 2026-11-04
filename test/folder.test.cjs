@@ -17,9 +17,9 @@ test("lê só documentos do primeiro nível da pasta escolhida", () => {
     mkdirSync(join(dir, "sub"));
     writeFileSync(join(dir, "sub", "dentro.pdf"), "pdf");
     const r = readFolderDocuments(dir);
-    assert.deepEqual(r.files.map((f) => f.name), ["Contrato.PDF", "peticao.docx"]);
+    assert.deepEqual(r.files.map((f) => f.name), ["Contrato.PDF", "foto.jpg", "peticao.docx"]);
     assert.equal(String(r.files[0].data), "pdf");
-    assert.deepEqual(r.skipped.sort(), ["foto.jpg", "programa.exe", "sub"]);
+    assert.deepEqual(r.skipped.sort(), ["programa.exe", "sub"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

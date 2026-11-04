@@ -4,7 +4,8 @@
 const { readdirSync, readFileSync, statSync } = require("node:fs");
 const { basename, join } = require("node:path");
 
-const DOCUMENT_RE = /\.(pdf|docx|txt|md|csv|rtf)$/i; // os mesmos que o anexo do chat lê
+// Os mesmos que o anexo do chat lê (imagem e PDF escaneado passam por OCR na tela).
+const DOCUMENT_RE = /\.(pdf|docx|txt|md|csv|rtf|png|jpe?g|webp|bmp|tiff?)$/i;
 const MAX_FILES = 30;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 60 * 1024 * 1024;

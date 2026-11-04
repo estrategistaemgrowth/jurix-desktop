@@ -227,8 +227,10 @@ app.whenReady().then(() => {
   );
 
   // Links para fora do Jurix abrem no navegador padrão, nunca dentro do app.
+  // Só http/https vai para o navegador: "about:blank" (imprimir) abria no Windows
+  // a tela "Obter um aplicativo para abrir este link".
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url.startsWith(appOrigin)) shell.openExternal(url);
+    if (!url.startsWith(appOrigin) && /^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: url.startsWith(appOrigin) ? "allow" : "deny" };
   });
 
