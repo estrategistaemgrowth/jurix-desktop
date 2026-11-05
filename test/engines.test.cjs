@@ -11,6 +11,8 @@ const {
   claudeQuota,
   codexQuota,
   LIMIT_RE,
+  installCommand,
+  installError,
 } = require("../src/engines.cjs");
 
 const tools = [
@@ -146,4 +148,25 @@ test("pedido de ferramenta repetido em várias linhas vira uma chamada só", () 
   const reply = parseToolReply(`${line}\n${line}\n${line}`);
   assert.equal(reply.toolCalls.length, 1);
   assert.equal(reply.toolCalls[0].function.arguments, '{"termo":"João"}');
+});
+
+test("instalador oficial de cada IA, escondido e só com URL fixa", () => {
+  const win = installCommand("claude", "win32");
+  assert.equal(win.cmd, "powershell.exe");
+  assert.ok(win.args.includes("-NonInteractive"));
+  assert.ok(win.args.at(-1).endsWith("irm 'https://claude.ai/install.ps1' | iex"));
+  assert.equal(installCommand("codex", "darwin").args.at(-1), "curl -fsSL 'https://chatgpt.com/codex/install.sh' | sh");
+  assert.ok(installCommand("agy", "win32").args.at(-1).endsWith("irm 'https://antigravity.google/cli/install.ps1' | iex"));
+  assert.equal(installCommand("rm -rf /", "win32"), null);
+});
+
+test("erro do instalador mostra a causa, não a linha técnica do PowerShell", () => {
+  const ps = [
+    "Write-Error: Arquitetura não suportada",
+    "    + CategoryInfo          : NotSpecified: (:) [Write-Error], WriteErrorException",
+    "    + FullyQualifiedErrorId : Microsoft.PowerShell.Commands.WriteErrorException",
+  ].join("\n");
+  assert.equal(installError(ps), "Arquitetura não suportada");
+  assert.equal(installError("Baixando...\ncurl: (6) Could not resolve host"), "curl: (6) Could not resolve host");
+  assert.equal(installError(""), undefined);
 });

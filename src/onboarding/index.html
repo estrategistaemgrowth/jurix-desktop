@@ -175,14 +175,17 @@
 
   function paint(engine, s) {
     const row = rows[engine.id];
-    const state = !s ? "checking" : s.connecting ? "connecting" : s.connected ? "connected" : s.installed ? "installed" : "missing";
+    const state = !s ? "checking" : s.installing ? "installing" : s.connecting ? "connecting" : s.connected ? "connected" : s.installed ? "installed" : "missing";
     row.className = `engine is-${state}${state === "connected" ? " found" : ""}`;
     const detail = {
       checking: "Verificando…",
+      installing: "Instalando… pode levar alguns minutos",
       connecting: "Conectando… conclua o login no navegador",
       connected: `Conectado${s?.account ? ` · ${s.account}` : ""}`,
       installed: "Instalado · falta entrar com a sua conta",
-      missing: `Não instalado · via ${engine.tool}`,
+      missing: s?.error
+        ? `Não deu para instalar sozinho · abrimos a página oficial · ${s.error}`
+        : `Não instalado · via ${engine.tool}`,
     }[state];
     row.innerHTML = `
       <span class="engine-mark">${state === "connected" ? CHECK : state === "missing" ? PLUS : SPIN}</span>
@@ -191,10 +194,20 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = state === "missing" ? "install" : "login";
-      button.textContent = state === "missing" ? "Instalar" : "Entrar";
+      button.textContent = state === "missing" ? (s?.error ? "Tentar de novo" : "Instalar") : "Entrar";
+      button.title = s?.error || "";
       button.addEventListener("click", async () => {
-        if (state === "missing") return api.openInstallPage(engine.id);
-        paint(engine, { ...s, connecting: true });
+        if (state === "missing") {
+          paint(engine, { installing: true });
+          summarize();
+          const installedNow = await api.installEngine(engine.id);
+          if (!installedNow?.ok) {
+            paint(engine, { installed: false, error: installedNow?.error || "Falha ao instalar." });
+            return summarize();
+          }
+        }
+        // Instalou (ou já estava): o navegador abre para entrar na conta.
+        paint(engine, { installed: true, connecting: true });
         const result = await api.openLogin(engine.id);
         paint(engine, { installed: true, ...result });
         summarize();

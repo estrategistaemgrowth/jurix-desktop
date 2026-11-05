@@ -13,6 +13,7 @@ const {
   disposeWarm,
   loginStatus,
   startLogin,
+  installEngine,
 } = require("./engines.cjs");
 const { createRpc, createWorker } = require("./worker.cjs");
 const { readFolderDocuments } = require("./folder.cjs");
@@ -281,8 +282,20 @@ app.whenReady().then(() => {
     rescan();
     return Object.keys(installed);
   });
-  ipcMain.handle("onboarding:install", (_e, name) => {
-    if (INSTALL_PAGES[name]) shell.openExternal(INSTALL_PAGES[name]);
+  // Instala a IA sozinho (instalador oficial, sem terminal). Se não der, abre a
+  // página oficial como plano B.
+  ipcMain.handle("onboarding:install", async (_e, name) => {
+    if (!ENGINES.includes(name)) return { ok: false, error: "IA desconhecida." };
+    const result = await installEngine(name);
+    rescan();
+    // Saída do instalador fica em install-<ia>.log (pasta de dados do app) para suporte.
+    try {
+      writeFileSync(join(app.getPath("userData"), `install-${name}.log`), result.log || "");
+    } catch {
+      /* sem log não trava a instalação */
+    }
+    if (!result.ok && INSTALL_PAGES[name]) shell.openExternal(INSTALL_PAGES[name]);
+    return { ok: result.ok, error: result.error };
   });
   // Estado de cada IA: instalada? conta conectada? (para a tela mostrar "Conectado").
   ipcMain.handle("onboarding:status", async () => {

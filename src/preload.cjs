@@ -13,7 +13,7 @@ if (location.protocol !== "file:") {
     platform: process.platform,
     scanEngines: () => ipcRenderer.invoke("onboarding:scan"),
     engineStatus: () => ipcRenderer.invoke("onboarding:status"),
-    openInstallPage: (engine) => ipcRenderer.invoke("onboarding:install", engine),
+    installEngine: (engine) => ipcRenderer.invoke("onboarding:install", engine),
     openLogin: (engine) => ipcRenderer.invoke("onboarding:login", engine),
     finishAiStep: () => ipcRenderer.invoke("onboarding:finish-ai"),
     // Janela de atualização (update.html).

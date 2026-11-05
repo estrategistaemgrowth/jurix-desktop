@@ -614,6 +614,77 @@ function startLogin(engine, path, onUrl) {
   });
 }
 
+// Instaladores oficiais de cada IA (sem Node/npm). O advogado clica em "Instalar"
+// e o app roda o instalador escondido, sem terminal; depois só falta o login.
+const INSTALLERS = {
+  claude: { ps1: "https://claude.ai/install.ps1", sh: "https://claude.ai/install.sh", shell: "bash" },
+  codex: { ps1: "https://chatgpt.com/codex/install.ps1", sh: "https://chatgpt.com/codex/install.sh", shell: "sh" },
+  agy: { ps1: "https://antigravity.google/cli/install.ps1", sh: "https://antigravity.google/cli/install.sh", shell: "bash" },
+};
+const INSTALL_TIMEOUT_MS = 10 * 60_000;
+
+/** Comando do instalador oficial: só URLs fixas, nada vindo da tela. */
+function installCommand(name, platform = process.platform) {
+  const src = INSTALLERS[name];
+  if (!src) return null;
+  return platform === "win32"
+    ? {
+        cmd: "powershell.exe",
+        args: [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          // UTF-8 na saída: a mensagem de erro chega com acento certo.
+          `[Console]::OutputEncoding = [Text.Encoding]::UTF8; irm '${src.ps1}' | iex`,
+        ],
+      }
+    : { cmd: "/bin/bash", args: ["-lc", `curl -fsSL '${src.sh}' | ${src.shell}`] };
+}
+
+/** A causa do erro na saída do instalador, sem as linhas técnicas do PowerShell. */
+function installError(output) {
+  const lines = output
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^(\+|At line|No linha|~)/i.test(l));
+  const message =
+    lines.find((l) => /erro|error|falh|fail|suportad|unsupported|denied|negad/i.test(l)) ||
+    lines.pop();
+  return message?.replace(/^(Write-Error|Invoke-Expression|iex)\s*:\s*/i, "").slice(0, 300);
+}
+
+/** Instala a IA em segundo plano. { ok, path? , error? } */
+function installEngine(name) {
+  return new Promise((resolve) => {
+    const c = installCommand(name);
+    if (!c) return resolve({ ok: false, error: "IA desconhecida." });
+    const env = { ...cleanEnv(process.env), CODEX_NON_INTERACTIVE: "true" };
+    const p = spawn(c.cmd, c.args, { env, cwd: tmpdir(), windowsHide: true });
+    let tail = "";
+    const keep = (d) => (tail = (tail + d).slice(-4000));
+    p.stdout.on("data", keep);
+    p.stderr.on("data", keep);
+    const timer = setTimeout(() => p.kill(), INSTALL_TIMEOUT_MS);
+    p.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: e.message });
+    });
+    p.on("close", (code) => {
+      clearTimeout(timer);
+      const path = findEngine(name);
+      if (path) return resolve({ ok: true, path, log: tail });
+      resolve({
+        ok: false,
+        error: installError(tail) || `O instalador terminou com código ${code}.`,
+        log: `código ${code}\n${tail}`,
+      });
+    });
+    p.stdin.end();
+  });
+}
+
 // Mensagens de limite da assinatura (Claude: "usage limit reached"; Codex: "rate limit"/"usage limit").
 const LIMIT_RE =
   /usage limit|rate.?limit|limit reached|quota|resource.?exhausted|too many requests|\b429\b/i;
@@ -648,4 +719,7 @@ module.exports = {
   runJob,
   loginStatus,
   startLogin,
+  installCommand,
+  installEngine,
+  installError,
 };
