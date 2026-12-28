@@ -1,8 +1,20 @@
 // Jurix Desktop: o mesmo Jurix web numa janela, mais o motor de IA local.
 // Login, telas e regras são os da nuvem; o app só executa as tarefas de IA do
 // usuário logado na assinatura dele (Claude Code, Codex ou Antigravity).
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
-const { readFileSync, writeFileSync, existsSync } = require("node:fs");
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Notification,
+  Tray,
+  dialog,
+  ipcMain,
+  nativeImage,
+  powerSaveBlocker,
+  safeStorage,
+  shell,
+} = require("electron");
+const { readFileSync, writeFileSync, existsSync, mkdirSync } = require("node:fs");
 const { join } = require("node:path");
 const {
   ENGINES,
@@ -17,6 +29,12 @@ const {
 } = require("./engines.cjs");
 const { createRpc, createWorker } = require("./worker.cjs");
 const { readFolderDocuments } = require("./folder.cjs");
+const { createAgentClock, createApi, createRemoteInbox, notificationFor } = require("./agents.cjs");
+const { createBridge } = require("./bridge.cjs");
+const { createConnections, parseConnection } = require("./connections.cjs");
+const { createLocalAgents, fingerprint } = require("./local-agents.cjs");
+const { createRuntime } = require("./runtime.cjs");
+const { createTelegram } = require("./telegram.cjs");
 
 const TICK_MS = 1_000; // tempo máximo até o desktop pegar uma pergunta nova
 const RESCAN_EVERY_MS = 15_000; // mesmo ritmo do heartbeat: "Localizar IAs" na web espera isso
@@ -39,6 +57,13 @@ const INSTALL_PAGES = {
 if (process.platform === "win32") app.setAppUserModelId("work.jurix.desktop");
 // Uma janela só: abrir o atalho de novo traz a janela que já está aberta.
 const isFirstInstance = app.requestSingleInstanceLock();
+/** Aba Agentes da Jurix IA. */
+const AGENTS_PATH = "/jurix-ia?tab=agentes";
+/** Aberto junto com o computador: fica só ao lado do relógio, sem janela na frente. */
+const HIDDEN_ARG = "--segundo-plano";
+const startHidden =
+  process.argv.includes(HIDDEN_ARG) ||
+  (process.platform === "darwin" && app.getLoginItemSettings().wasOpenedAtLogin);
 if (!isFirstInstance) app.quit();
 
 // Config pública (as mesmas que vão no bundle do site); env sobrescreve.
@@ -202,6 +227,14 @@ app.whenReady().then(() => {
 
   const config = loadConfig();
   const appOrigin = new URL(config.appUrl).origin;
+  /** Origem exata: "https://jurix.work.outro.com" começa igual e não é o Jurix. */
+  const isApp = (url) => {
+    try {
+      return new URL(url).origin === appOrigin;
+    } catch {
+      return false;
+    }
+  };
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -209,17 +242,24 @@ app.whenReady().then(() => {
     minHeight: 640,
     title: "Jurix",
     icon: ICON,
+    show: !startHidden,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Com a janela escondida a página segue viva: é ela que renova o login usado
+      // pela IA local e pelos agentes.
+      backgroundThrottling: false,
       preload: join(__dirname, "preload.cjs"),
     },
   });
-  app.on("second-instance", () => {
+  const showWindow = () => {
     if (win.isMinimized()) win.restore();
+    win.show();
     win.focus();
-  });
+  };
+  app.on("second-instance", showWindow);
+  app.on("activate", showWindow); // Mac: clique no ícone do Dock
 
   // O Google bloqueia login OAuth (Agenda, Drive, Meet) em navegador "embutido";
   // sem a marca do Electron no user agent, a janela é tratada como o Chrome que ela é.
@@ -231,8 +271,8 @@ app.whenReady().then(() => {
   // Só http/https vai para o navegador: "about:blank" (imprimir) abria no Windows
   // a tela "Obter um aplicativo para abrir este link".
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url.startsWith(appOrigin) && /^https?:\/\//i.test(url)) shell.openExternal(url);
-    return { action: url.startsWith(appOrigin) ? "allow" : "deny" };
+    if (!isApp(url) && /^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: isApp(url) ? "allow" : "deny" };
   });
 
   // O app abre direto no login do Jurix (que manda para o /dashboard quem já está
@@ -316,6 +356,18 @@ app.whenReady().then(() => {
     await startLogin(name, installed[name], (url) => shell.openExternal(url));
     return loginStatus(name, installed[name]);
   });
+  // Python e Node dos agentes: confere e instala o que faltar, numa pasta só do Jurix.
+  const dataDir = app.getPath("userData");
+  const runtime = createRuntime({ root: join(dataDir, "ambiente") });
+  const prepareComputer = (sender) =>
+    runtime
+      .prepare((p) => !sender.isDestroyed() && sender.send("computer:progress", p))
+      .catch((e) => {
+        console.error("[jurix-desktop] ambiente:", e.message);
+        return { ready: false, error: "Não consegui preparar agora. Confira a internet e tente de novo." };
+      });
+  ipcMain.handle("onboarding:computer-status", () => runtime.status());
+  ipcMain.handle("onboarding:prepare-computer", (event) => prepareComputer(event.sender));
   ipcMain.handle("onboarding:finish-ai", () => {
     saveState({ aiStepDone: true });
     rescan();
@@ -333,9 +385,21 @@ app.whenReady().then(() => {
     return canceled || !filePaths[0] ? null : readFolderDocuments(filePaths[0]);
   });
 
+  // "Abrir o Jurix junto com o computador" (tela Agentes). Só o Jurix pode mudar.
+  const loginItem = process.platform === "win32" ? { args: [HIDDEN_ARG] } : {};
+  const autoStart = () => app.getLoginItemSettings(loginItem).openAtLogin;
+  const fromJurix = (event) => new URL(event.senderFrame.url).origin === appOrigin;
+  ipcMain.handle("app:get-autostart", (event) => fromJurix(event) && autoStart());
+  ipcMain.handle("app:set-autostart", (event, on) => {
+    if (!fromJurix(event)) return false;
+    // Em desenvolvimento registraria o electron.exe solto no Windows.
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on === true, ...loginItem });
+    return autoStart();
+  });
+
   // Sessão do Supabase que o próprio Jurix web grava no localStorage (sb-<ref>-auth-token).
   async function readSession() {
-    if (win.isDestroyed() || !win.webContents.getURL().startsWith(appOrigin)) return null;
+    if (win.isDestroyed() || !isApp(win.webContents.getURL())) return null;
     return win.webContents.executeJavaScript(`(() => {
       const key = Object.keys(localStorage).find((k) => /^sb-[a-z0-9]+-auth-token$/.test(k));
       if (!key) return null;
@@ -415,9 +479,407 @@ app.whenReady().then(() => {
     },
   });
 
+  const notes = new Set(); // sem referência o clique se perde na coleta de lixo
+  function notify(result) {
+    const text = notificationFor(result);
+    if (!text || !Notification.isSupported()) return;
+    const note = new Notification({ ...text, icon: ICON });
+    notes.add(note);
+    note.on("click", () => {
+      notes.delete(note);
+      showWindow();
+      const thread = /^[0-9a-f-]{36}$/i.test(result.threadId || "") ? result.threadId : null;
+      win.loadURL(`${config.appUrl}${thread ? `/jurix-ia?thread=${thread}` : AGENTS_PATH}`);
+    });
+    note.on("close", () => notes.delete(note));
+    note.show();
+  }
+
+  // ── Agentes que trabalham neste computador ────────────────────────────────
+  const api = createApi({ appUrl: config.appUrl, version: app.getVersion(), getAuth: readSession });
+  // Chaves das conexões ficam no cofre do sistema (Credenciais do Windows / Keychain).
+  const safe = {
+    encrypt(text) {
+      if (!safeStorage.isEncryptionAvailable())
+        throw new Error("Este computador não tem cofre de senhas disponível para guardar a chave.");
+      return safeStorage.encryptString(text).toString("base64");
+    },
+    decrypt: (stored) => safeStorage.decryptString(Buffer.from(stored, "base64")),
+  };
+  const connections = createConnections({ file: join(dataDir, "conexoes.json"), safe, runtime });
+  const bridge = createBridge();
+  const toPage = (channel, payload) => {
+    if (!win.isDestroyed() && isApp(win.webContents.getURL())) win.webContents.send(channel, payload);
+  };
+  const local = createLocalAgents({
+    api,
+    bridge,
+    runtime,
+    connections,
+    grantsFile: join(dataDir, "agentes.json"),
+    workRoot: join(app.getPath("documents"), "Jurix", "Agentes"),
+    getEngine: (wish) => {
+      const name = installed[wish] ? wish : engine;
+      return name ? { name, path: installed[name] } : null;
+    },
+    // Trabalho pedido pelo celular: de tempos em tempos conta por lá em que etapa está.
+    onProgress: ({ agentId, runId, name, step, channel }) => {
+      if (channel === "telegram") void telegram.send(`${name} ainda está trabalhando: ${step.toLowerCase()}.`).catch(() => {});
+      else void api({ action: "andamento", id: agentId, runId, texto: step }).catch(() => {});
+    },
+    onEvent: (event) => {
+      toPage("agents:event", event);
+      if (event.channel === "telegram" && event.state !== "working")
+        void telegram.send(event.ok ? event.remote || `${event.name} terminou.` : `${event.name} não terminou: ${event.error}`).catch(() => {});
+      if (event.state === "working") return setStatus(`${event.name} trabalhando (${event.step})`);
+      // Com a janela na frente a própria tela avisa; escondida, vira notificação.
+      if (event.trigger === "horario" || !win.isFocused())
+        notify({ ...event, agent: event.name, status: event.ok ? 200 : 500 });
+    },
+  });
+
+  /** Direto do banco (RLS), com o login do usuário: o que a página diz não vale como prova. */
+  async function cloudRows(path, failure) {
+    const session = await readSession();
+    if (!session?.token || !apiKey) throw new Error("Entre no Jurix primeiro.");
+    const base = config.supabaseUrl || `https://${session.ref}.supabase.co`;
+    const res = await fetch(`${base}/rest/v1/${path}`, {
+      headers: { apikey: apiKey, Authorization: `Bearer ${session.token}` },
+    });
+    if (!res.ok) throw new Error(failure);
+    return res.json();
+  }
+  const cloudAgents = (filter = "") =>
+    cloudRows(
+      `ai_agents?select=id,name,role,instructions,routine,areas,computer,notes${filter}`,
+      "Não consegui ler seus agentes agora.",
+    );
+  /** Janela do sistema; com o app só no ícone ao lado do relógio, abre solta. */
+  const ask = (options) =>
+    win.isVisible() ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options);
+  const clip = (text, max) =>
+    text.length > max ? `${text.slice(0, max)}… (cortado aqui: o texto inteiro está na aba Agentes)` : text;
+  const guard = (handler) => async (event, ...args) => {
+    if (!fromJurix(event)) return { error: "Indisponível." };
+    try {
+      return await handler(event, ...args);
+    } catch (e) {
+      return { error: e.message };
+    }
+  };
+  const isId = (v) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+
+  ipcMain.handle(
+    "agents:computer",
+    guard(async () => {
+      const cloud = await cloudAgents().catch(() => []);
+      const granted = local.grants();
+      return {
+        runtime: await runtime.status(),
+        engines: Object.keys(installed),
+        running: local.running(),
+        connections: connections.list(),
+        // valid: a autorização é para o texto atual do agente.
+        grants: Object.fromEntries(
+          cloud
+            .filter((a) => granted[a.id])
+            .map((a) => [
+              a.id,
+              { ...granted[a.id], fingerprint: undefined, valid: fingerprint(a) === granted[a.id].fingerprint },
+            ]),
+        ),
+      };
+    }),
+  );
+  ipcMain.handle("agents:prepare", guard((event) => prepareComputer(event.sender)));
+  const LEVEL_TEXT = {
+    pasta:
+      "Ele vai criar e alterar arquivos só na pasta de trabalho dele (Documentos › Jurix › Agentes) e na pasta que você escolher. Com o Claude ele não usa o terminal; com o ChatGPT ou o Gemini, os comandos rodam na área protegida da própria IA.",
+    livre:
+      "SEM TRAVA: ele vai usar o terminal, Python, a internet e os arquivos deste computador sem perguntar a cada passo. A IA mantém a revisão de segurança dela, mas um agente assim pode alterar ou apagar arquivos. Autorize só agentes cujas instruções você escreveu ou conferiu.",
+  };
+  // A autorização é sempre numa janela do sistema: uma página não autoriza a si mesma.
+  ipcMain.handle(
+    "agents:grant",
+    guard(async (_e, id, options = {}) => {
+      if (!isId(id)) return { error: "Agente não encontrado." };
+      const [agent] = await cloudAgents(`&id=eq.${id}`);
+      if (!agent) return { error: "Agente não encontrado." };
+      if (agent.computer === "nao") {
+        local.revoke(id);
+        return { granted: false };
+      }
+      // A página diz quais conexões este agente usa; sem dizer, todas.
+      // Autorizar de novo (caderno ou skill mudou) mantém a escolha anterior.
+      const prior = local.grants()[id];
+      const wanted = Array.isArray(options.connections)
+        ? options.connections.map(String)
+        : (prior?.connections ?? null);
+      const available = connections.list().filter((c) => !wanted || wanted.includes(c.id));
+      const { response, checkboxChecked } = await dialog.showMessageBox(win, {
+        // Sem trava total: só marcando aqui, à mão, neste computador.
+        ...(agent.computer === "livre" && {
+          checkboxLabel: "Sem trava total: desligar também a revisão de segurança da IA (não recomendado)",
+          checkboxChecked: prior?.bypass === true,
+        }),
+        type: agent.computer === "livre" ? "warning" : "question",
+        buttons: ["Autorizar neste computador", "Cancelar"],
+        defaultId: 1,
+        cancelId: 1,
+        title: "Jurix",
+        message: `Autorizar ${agent.name} a trabalhar neste computador?`,
+        detail: [
+          LEVEL_TEXT[agent.computer],
+          available.length
+            ? `Ele também poderá usar as suas conexões: ${available.map((c) => c.name).join(", ")}.`
+            : "",
+          `Instruções dele:\n${clip(agent.instructions, 700)}`,
+          agent.routine ? `O que ele faz sozinho, no horário:\n${clip(agent.routine, 400)}` : "",
+          agent.notes?.length
+            ? `Caderno dele (${agent.notes.length}):\n${clip(agent.notes.map((n) => `- ${n}`).join("\n"), 400)}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      });
+      if (response !== 0) return { granted: false };
+      let folder = local.grants()[id]?.folder ?? null;
+      if (options.pickFolder) {
+        const picked = await dialog.showOpenDialog(win, {
+          title: `Pasta que ${agent.name} pode usar`,
+          properties: ["openDirectory", "createDirectory"],
+        });
+        if (!picked.canceled && picked.filePaths[0]) folder = picked.filePaths[0];
+      }
+      // ponytail: toda conexão vale para todo agente autorizado; escolher por agente
+      // quando alguém tiver conexão que não deva ir para todos.
+      local.grant(agent, {
+        level: agent.computer,
+        folder,
+        connections: available.map((c) => c.id),
+        bypass: checkboxChecked === true,
+      });
+      return { granted: true, folder };
+    }),
+  );
+  ipcMain.handle("agents:revoke", guard((_e, id) => (isId(id) && local.revoke(id), { granted: false })));
+  // Pedido escrito que chega pela página a um agente sem trava: confirma aqui, mostrando
+  // o pedido, uma vez por agente a cada abertura do app. Página adulterada (ou texto
+  // plantado num documento) não manda um agente sem trava trabalhar sozinha.
+  const trustedChat = new Set();
+  ipcMain.handle(
+    "agents:run",
+    guard(async (_e, { agentId, request, trigger } = {}) => {
+      if (!isId(agentId)) return { error: "Agente não encontrado." };
+      const text = typeof request === "string" ? request.slice(0, 4000) : undefined;
+      const grant = local.grants()[agentId];
+      if (text && grant?.level === "livre" && !trustedChat.has(agentId)) {
+        const { response } = await ask({
+          type: "warning",
+          buttons: ["Mandar e permitir até fechar o Jurix", "Cancelar"],
+          defaultId: 1,
+          cancelId: 1,
+          title: "Jurix",
+          message: `Mandar este pedido a ${grant.name || "este agente"}, que trabalha sem trava neste computador?`,
+          detail: `${clip(text, 600)}\n\nPermitindo, os próximos pedidos que você escrever para ele seguem direto até você fechar o Jurix.`,
+        });
+        if (response !== 0) return { ok: false, error: "Você cancelou o pedido." };
+        trustedChat.add(agentId);
+      }
+      return local.run({ agentId, trigger: trigger === "conversa" ? "conversa" : "manual", request: text });
+    }),
+  );
+  ipcMain.handle("agents:stop", guard((_e, id) => ({ stopped: isId(id) && local.stop(id) })));
+  ipcMain.handle(
+    "agents:open-folder",
+    guard(async (_e, id) => {
+      const [agent] = isId(id) ? await cloudAgents(`&id=eq.${id}`) : [];
+      if (!agent) return { error: "Agente não encontrado." };
+      const dir = local.workDir(agent.name);
+      mkdirSync(dir, { recursive: true });
+      return { error: (await shell.openPath(dir)) || undefined };
+    }),
+  );
+  // Conexão nova roda um programa de fora: também só com a janela do sistema.
+  ipcMain.handle(
+    "connections:add",
+    guard(async (_e, input = {}) => {
+      const parsed = parseConnection(input);
+      const { response } = await dialog.showMessageBox(win, {
+        type: "warning",
+        buttons: ["Conectar", "Cancelar"],
+        defaultId: 1,
+        cancelId: 1,
+        title: "Jurix",
+        message: `Conectar "${parsed.name}" aos seus agentes?`,
+        detail: [
+          parsed.url
+            ? `Endereço: ${parsed.url}`
+            : `Programa que será baixado e executado neste computador:\n${parsed.command} ${parsed.args.join(" ")}`,
+          input.readOnly === false
+            ? "Os agentes poderão consultar E alterar dados nesse sistema."
+            : "Os agentes só poderão consultar dados nesse sistema.",
+          "Conecte apenas sistemas que você conhece: o que eles devolvem é lido pelos seus agentes.",
+        ].join("\n\n"),
+      });
+      if (response !== 0) return { cancelled: true };
+      await connections.add(input);
+      return { connections: connections.list() };
+    }),
+  );
+  ipcMain.handle(
+    "connections:remove",
+    guard((_e, id) => (connections.remove(String(id)), { connections: connections.list() })),
+  );
+
+  const agents = createAgentClock({
+    appUrl: config.appUrl,
+    version: app.getVersion(),
+    getAuth: readSession,
+    onResult: notify,
+    getLocal: local.granted,
+    onRun: (run) => void local.run({ agentId: run.id, trigger: "horario" }),
+  });
+  // Celular que comanda este computador: só depois de confirmado AQUI, numa janela do
+  // sistema. Quem roubou o login consegue conectar outro celular, mas não confirmar aqui.
+  let refusedPhone = null;
+  let askingPhone = null;
+  async function checkPhone() {
+    const [link] = await cloudRows(
+      "ai_remote_links?select=phone&verified_at=not.is.null&limit=1",
+      "Não consegui conferir o celular conectado.",
+    );
+    if (!link?.phone) return false;
+    if (readState().remotePhone === link.phone) return true;
+    if (refusedPhone === link.phone) return false;
+    const { response } = await ask({
+      type: "question",
+      buttons: ["Atender este celular", "Não atender"],
+      defaultId: 1,
+      cancelId: 1,
+      title: "Jurix",
+      message: `Atender neste computador os pedidos do celular +${link.phone}?`,
+      detail:
+        "Esse celular foi conectado à sua Jurix IA pelo WhatsApp. Confirme só se o número é seu: os pedidos que chegarem dele serão executados pelos seus agentes neste computador.",
+    });
+    if (response !== 0) {
+      refusedPhone = link.phone;
+      return false;
+    }
+    saveState({ remotePhone: link.phone });
+    return true;
+  }
+  /** Uma janela só, mesmo com duas perguntas ao mesmo tempo. */
+  const phoneAllowed = () => (askingPhone ??= checkPhone().finally(() => (askingPhone = null)));
+  // Pedidos do WhatsApp do próprio advogado (só depois que ele conecta o celular).
+  const remoteInbox = createRemoteInbox({
+    rpc,
+    api,
+    allow: phoneAllowed,
+    onRun: (run) =>
+      void local.run({ agentId: run.agent_id, request: run.request, trigger: "manual", channel: "whatsapp" }),
+  });
+
+  // Telegram: bot do próprio advogado, consultado daqui. Só comanda a conversa que ele
+  // confirmou numa janela deste computador.
+  const telegram = createTelegram({
+    file: join(dataDir, "telegram.json"),
+    safe,
+    api,
+    onRun: (run) =>
+      void local.run({ agentId: run.agent_id, request: run.request, trigger: "manual", channel: "telegram" }),
+    confirmChat: async ({ name }) =>
+      (
+        await ask({
+          type: "question",
+          buttons: ["Atender esta conversa", "Não atender"],
+          defaultId: 1,
+          cancelId: 1,
+          title: "Jurix",
+          message: `Atender neste computador os pedidos do Telegram de ${name}?`,
+          detail:
+            "Essa conversa mandou o código que o Jurix mostrou. Confirme só se é você: os pedidos que chegarem dela serão executados pelos seus agentes neste computador.",
+        })
+      ).response === 0,
+    // Nota de voz: a transcrição é a do escritório, a mesma do ditado do Jurix IA.
+    transcribe: async (buffer) => {
+      const token = (await readSession())?.token;
+      if (!token) return null;
+      const form = new FormData();
+      form.append("audio", new Blob([buffer], { type: "audio/ogg" }), "pedido.ogg");
+      const res = await fetch(`${config.appUrl}/api/jurix-ia/transcribe`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "X-Jurix-Desktop": app.getVersion() },
+        body: form,
+      });
+      return res.ok ? String((await res.json()).text || "").trim() || null : null;
+    },
+  });
+  telegram.start();
+  ipcMain.handle("telegram:status", guard(() => telegram.status()));
+  ipcMain.handle("telegram:connect", guard((_e, token) => telegram.connect(token)));
+  ipcMain.handle("telegram:pair", guard(() => telegram.pair()));
+  ipcMain.handle("telegram:disconnect", guard(() => telegram.disconnect()));
+
+  // Ícone ao lado do relógio: fechar a janela não para os agentes que têm horário.
+  // Quem não usa agentes continua como antes: fechar encerra o app.
+  const tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+  let quitting = false;
+  tray.setToolTip("Jurix");
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Abrir o Jurix", click: showWindow },
+      {
+        label: "Agentes",
+        click: () => {
+          showWindow();
+          win.loadURL(`${config.appUrl}${AGENTS_PATH}`);
+        },
+      },
+      { type: "separator" },
+      { label: "Sair", click: () => app.quit() },
+    ]),
+  );
+  tray.on("click", showWindow);
+  app.on("before-quit", () => {
+    quitting = true;
+  });
+  win.on("close", (event) => {
+    if (quitting || (agents.scheduled() === 0 && !agents.remote() && !telegram.connected())) return;
+    event.preventDefault();
+    win.hide();
+    if (readState().trayHintShown || !Notification.isSupported()) return;
+    saveState({ trayHintShown: true });
+    new Notification({
+      title: "O Jurix continua trabalhando",
+      body: "Seus agentes seguem trabalhando. Para encerrar, use o ícone ao lado do relógio.",
+      icon: ICON,
+    }).show();
+  });
+
+  ipcMain.handle("agents:refresh", guard(() => (agents.wake(), {})));
+
+  // Celular conectado ou agente trabalhando: o computador não suspende sozinho
+  // (a tela pode apagar). Fechar a tampa ou desligar ainda interrompe.
+  let awake = null;
+  const keepAwake = (on) => {
+    if (on && awake === null) awake = powerSaveBlocker.start("prevent-app-suspension");
+    else if (!on && awake !== null) {
+      powerSaveBlocker.stop(awake);
+      awake = null;
+    }
+  };
+
   let busy = false;
   let lastError = "";
+  let phoneSeen = false;
   const timer = setInterval(async () => {
+    void agents.tick(); // em paralelo: é a volta abaixo que executa a IA que o agente pede
+    if (agents.remote()) void remoteInbox();
+    // Celular recém-conectado: pergunta já, sem esperar o primeiro pedido.
+    if (agents.remote() && !phoneSeen) void phoneAllowed().catch(() => {});
+    phoneSeen = agents.remote();
+    keepAwake(agents.remote() || telegram.connected() || local.running().length > 0);
     if (busy) return;
     busy = true;
     if (Date.now() - lastScan >= RESCAN_EVERY_MS) rescan();
@@ -447,6 +909,8 @@ app.whenReady().then(() => {
   app.on("before-quit", () => {
     clearInterval(timer);
     disposeWarm(); // o Claude de reserva não fica rodando depois de fechar o app
+    local.stopAll(); // nem a IA de um agente no meio do trabalho
+    bridge.stop();
   });
 });
 

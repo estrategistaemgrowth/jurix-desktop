@@ -2,7 +2,8 @@
 // (Claude Code, Codex ou Antigravity) e devolve no formato que o servidor espera:
 // { content, toolCalls?, usage? }.
 const { spawn, execFileSync } = require("node:child_process");
-const { existsSync, readFileSync, readdirSync, rmSync, statSync } = require("node:fs");
+const { randomUUID } = require("node:crypto");
+const { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { homedir, tmpdir } = require("node:os");
 const { join } = require("node:path");
 
@@ -206,8 +207,26 @@ function disposeWarm() {
   claudeWarm = null;
 }
 
-function claudeProcess(path, args, warmable) {
-  const key = `${path}\n${args.join("\n")}`;
+/**
+ * As instruções vão por arquivo: com todas as ferramentas elas passam de 45 mil
+ * caracteres, e a linha de comando do Windows aceita 32 mil (ENAMETOOLONG).
+ */
+function startClaude(path, args, system) {
+  const file = join(tmpdir(), `jurix-claude-${randomUUID()}.txt`);
+  writeFileSync(file, system, { mode: 0o600, flag: "wx" });
+  const clean = () => rmSync(file, { force: true });
+  try {
+    const proc = start(command(path, [...args, "--system-prompt-file", file]));
+    proc.done.then(clean, clean);
+    return proc;
+  } catch (e) {
+    clean();
+    throw e;
+  }
+}
+
+function claudeProcess(path, args, system, warmable) {
+  const key = `${path}\n${args.join("\n")}\n${system}`;
   const hit = claudeWarm?.key === key && claudeWarm.proc.p.exitCode === null ? claudeWarm.proc : null;
   if (hit) {
     clearTimeout(claudeWarm.timer);
@@ -217,11 +236,11 @@ function claudeProcess(path, args, warmable) {
   if (warmable) {
     claudeWarm = {
       key,
-      proc: start(command(path, args)),
+      proc: startClaude(path, args, system),
       timer: setTimeout(disposeWarm, WARM_IDLE_MS),
     };
   }
-  return hit || start(command(path, args));
+  return hit || startClaude(path, args, system);
 }
 
 const TOOL_PROTOCOL = [
@@ -405,11 +424,9 @@ async function runClaude(path, { system, prompt, quick, warmable, onPartial }) {
     "--safe-mode", // ignora hooks, MCPs, plugins e CLAUDE.md do usuário
     "--tools",
     "", // só gera texto: não mexe em arquivos nem roda comandos
-    "--system-prompt",
-    system || "Responda em português do Brasil.",
   ];
   const message = { type: "user", message: { role: "user", content: prompt } };
-  const proc = claudeProcess(path, args, warmable);
+  const proc = claudeProcess(path, args, system || "Responda em português do Brasil.", warmable);
   if (onPartial) proc.p.stdout.on("data", claudeTextStream(onPartial));
   const out = await finishOn(proc, `${JSON.stringify(message)}\n`, '"type":"result"');
   const events = out
@@ -707,6 +724,8 @@ async function runJob(engine, path, request, onPartial) {
 
 module.exports = {
   ENGINES,
+  command,
+  cleanEnv,
   CONTEXT_PREFIX,
   disposeWarm,
   LIMIT_RE,

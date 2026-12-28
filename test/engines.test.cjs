@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const {
@@ -10,6 +10,7 @@ const {
   isQuick,
   claudeQuota,
   codexQuota,
+  runJob,
   LIMIT_RE,
   installCommand,
   installError,
@@ -169,4 +170,29 @@ test("erro do instalador mostra a causa, não a linha técnica do PowerShell", (
   assert.equal(installError(ps), "Arquitetura não suportada");
   assert.equal(installError("Baixando...\ncurl: (6) Could not resolve host"), "curl: (6) Could not resolve host");
   assert.equal(installError(""), undefined);
+});
+
+test("Claude recebe instruções maiores que a linha de comando do Windows", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "jurix-claude-"));
+  const cli = join(dir, "claude.js");
+  writeFileSync(
+    cli,
+    `const file = process.argv[process.argv.indexOf("--system-prompt-file") + 1];
+     const result = require("node:fs").readFileSync(file, "utf8").length + " " + file;
+     process.stdin.resume().on("end", () => console.log(JSON.stringify({ type: "result", result })));`,
+  );
+  try {
+    const { reply } = await runJob("claude", cli, {
+      messages: [
+        { role: "system", content: "x".repeat(60_000) },
+        { role: "user", content: "oi" },
+      ],
+    });
+    const [size, file] = [reply.content.split(" ")[0], reply.content.slice(6)];
+    assert.equal(size, "60000");
+    for (let i = 0; i < 40 && existsSync(file); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(existsSync(file), false, "o arquivo temporário precisa ser apagado");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

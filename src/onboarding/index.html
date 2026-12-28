@@ -35,7 +35,7 @@
   .ax-steps span { width: 34px; height: 4px; border-radius: 4px; background: var(--ax-primary); }
   .ax-steps span:last-child { animation: ax-fill .8s .3s cubic-bezier(.65,0,.35,1) both; transform-origin: left; }
   .ax-head { margin-bottom: 22px; }
-  .ax-head h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; text-wrap: balance; }
+  .ax-head h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 6px; text-wrap: balance; outline: none; }
   .ax-head p { font-size: 14px; line-height: 1.5; color: var(--ax-muted); margin: 0; text-wrap: pretty; }
 
   .engines { display: grid; gap: 10px; margin-bottom: 14px; }
@@ -85,6 +85,12 @@
     font: 500 13px var(--font); color: var(--ax-muted); cursor: pointer;
   }
   .ax-back:hover { color: var(--ax-ink); }
+  .setup-list { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 10px; }
+  .setup-bar { height: 6px; border-radius: 6px; background: var(--ax-line); overflow: hidden; margin: 0 0 8px; }
+  .setup-bar i { display: block; height: 100%; width: 0; background: var(--ax-primary); transition: width .3s; }
+  .setup-line { font-size: 13px; color: var(--ax-muted); min-height: 20px; margin: 0 0 18px; }
+  .setup-line.is-error { color: #b42318; }
+  [hidden] { display: none !important; }
   .ax-fine { font-size: 12px; line-height: 1.55; color: var(--ax-muted); margin: 18px 0 0; }
   .ax-fine b { color: var(--ax-ink); font-weight: 600; }
   button:focus-visible { outline: 3px solid rgba(114,50,241,.35); outline-offset: 2px; }
@@ -125,7 +131,7 @@
 <body>
   <main class="ax-card">
     <section class="ax-slot" aria-labelledby="ai-title">
-      <div class="ax-form-wrap">
+      <div class="ax-form-wrap" id="step-ai">
         <div class="ax-steps" aria-hidden="true"><span></span><span></span></div>
         <div class="ax-head">
           <h1 id="ai-title">Conecte a IA que você já assina</h1>
@@ -143,6 +149,23 @@
 
         <p class="ax-fine">Ao clicar em <b>Entrar</b>, o login da sua conta abre no navegador; volte aqui quando terminar. Você troca a IA quando quiser em <b>Configurações › Assistente IA</b>.</p>
       </div>
+
+      <div class="ax-form-wrap" id="step-computer" hidden>
+        <div class="ax-steps" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="ax-head">
+          <h1 id="pc-title" tabindex="-1">Preparando o computador para os agentes</h1>
+          <p>Os agentes que montam planilhas e organizam pastas usam Python e Node. O Jurix confere o que este computador já tem e instala só o que falta, numa pasta dele.</p>
+        </div>
+        <ul class="setup-list engines">
+          <li class="engine" id="pc-python"></li>
+          <li class="engine" id="pc-node"></li>
+        </ul>
+        <div class="setup-bar" aria-hidden="true"><i id="pc-bar"></i></div>
+        <p class="setup-line" id="pc-line" role="status" aria-live="polite"></p>
+        <button class="ax-submit" id="pc-continue" type="button" hidden>Entrar no Jurix</button>
+        <button class="ax-back" id="pc-skip" type="button">Fazer isso depois</button>
+        <p class="ax-fine">São cerca de 230 MB, uma vez só. Nada é instalado fora da pasta do Jurix e nenhuma senha de administrador é pedida. Um agente só mexe no computador depois que <b>você autorizar</b>.</p>
+      </div>
     </section>
 
     <aside class="ax-panel" aria-hidden="true">
@@ -153,7 +176,7 @@
         <ul>
           <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.2 3L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Tudo fica salvo na nuvem do Jurix e aparece no navegador e no celular</li>
           <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.2 3L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Com o app fechado, o Jurix volta a usar a IA configurada no escritório</li>
-          <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.2 3L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>A IA roda sem acesso aos seus arquivos e sem executar comandos</li>
+          <li><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.2 3L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>A IA só mexe nos seus arquivos quando você autoriza um agente a isso</li>
         </ul>
       </div>
       <span class="ax-foot">Jurix para computador</span>
@@ -244,8 +267,51 @@
 
   render();
   document.getElementById("ai-rescan").addEventListener("click", render);
-  document.getElementById("ai-continue").addEventListener("click", () => api.finishAiStep());
+  // Depois da IA: confere Python e Node e instala o que faltar.
+  const PC = { python: "Python", node: "Node" };
+  function paintPc(status, working) {
+    for (const [key, name] of Object.entries(PC)) {
+      const ok = status?.[key];
+      const row = document.getElementById(`pc-${key}`);
+      row.className = `engine${ok ? " found" : working ? " is-connecting" : ""}`;
+      row.innerHTML = `<span class="engine-mark">${ok ? CHECK : working ? SPIN : PLUS}</span>
+        <span class="engine-text"><b>${name}</b><span>${ok ? "Pronto" : working ? "Instalando…" : "Falta instalar"}</span></span>`;
+    }
+  }
+  async function computerStep() {
+    const line = document.getElementById("pc-line");
+    const bar = document.getElementById("pc-bar");
+    let status = await api.computerStatus();
+    if (status.ready) return api.finishAiStep();
+    document.getElementById("step-ai").hidden = true;
+    document.getElementById("step-computer").hidden = false;
+    document.getElementById("pc-title").focus();
+    paintPc(status, true);
+    line.className = "setup-line";
+    line.textContent = "Conferindo o que já está instalado…";
+    api.onComputerProgress((p) => {
+      line.textContent = p.percent === undefined ? `${p.step}…` : `${p.step}… ${p.percent}%`;
+      bar.style.width = `${p.percent ?? 100}%`;
+    });
+    status = await api.prepareComputer();
+    paintPc(status, false);
+    bar.style.width = status.ready ? "100%" : "0";
+    line.className = status.ready ? "setup-line" : "setup-line is-error";
+    line.textContent = status.ready
+      ? "Tudo pronto. Os agentes já podem trabalhar neste computador."
+      : `${status.error || "Não consegui preparar agora."} Dá para tentar de novo depois, na aba Agentes da Jurix IA.`;
+    document.getElementById("pc-continue").hidden = false;
+    document.getElementById("pc-skip").hidden = true;
+  }
+  let advancing = false;
+  document.getElementById("ai-continue").addEventListener("click", () => {
+    if (advancing) return;
+    advancing = true;
+    computerStep().catch(() => api.finishAiStep());
+  });
   document.getElementById("ai-skip").addEventListener("click", () => api.finishAiStep());
+  document.getElementById("pc-continue").addEventListener("click", () => api.finishAiStep());
+  document.getElementById("pc-skip").addEventListener("click", () => api.finishAiStep());
 </script>
 </body>
 </html>
