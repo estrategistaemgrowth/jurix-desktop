@@ -5,7 +5,14 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # Manual: gera de novo para a versão do package.json. "only" troca a máquina quando a
+  # fila do GitHub trava (ex.: macos-15-intel; o .dmg é universal, sai igual).
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Só uma máquina (ex.: macos-15-intel). Vazio = Windows e Mac."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -15,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event.inputs.only && format('["{0}"]', github.event.inputs.only) || '["windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,3 +35,5 @@ jobs:
       - run: npx electron-builder --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Sem isto o electron-builder não envia para release publicada há mais de 2 horas.
+          EP_GH_IGNORE_TIME: "true"
