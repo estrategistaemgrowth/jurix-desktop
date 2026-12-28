@@ -22,12 +22,36 @@ if (location.protocol !== "file:") {
       openFolder: (id) => ipcRenderer.invoke("agents:open-folder", id),
       addConnection: (input) => ipcRenderer.invoke("connections:add", input),
       removeConnection: (id) => ipcRenderer.invoke("connections:remove", id),
+      // Voz e imagem: chave da OpenAI do próprio advogado, cifrada neste computador.
+      media: {
+        connect: (key, imageModel) => ipcRenderer.invoke("media:connect", key, imageModel),
+        disconnect: () => ipcRenderer.invoke("media:disconnect"),
+      },
+      // Modelo que roda nesta máquina (Ollama, LM Studio); ligar confirma numa janela do sistema.
+      localModel: {
+        scan: () => ipcRenderer.invoke("local-model:scan"),
+        set: (choice) => ipcRenderer.invoke("local-model:set", choice),
+        off: () => ipcRenderer.invoke("local-model:off"),
+      },
       // Telegram: o token fica só neste computador; a conversa é confirmada numa janela do sistema.
       telegram: {
         status: () => ipcRenderer.invoke("telegram:status"),
         connect: (token) => ipcRenderer.invoke("telegram:connect", token),
         pair: () => ipcRenderer.invoke("telegram:pair"),
         disconnect: () => ipcRenderer.invoke("telegram:disconnect"),
+      },
+      // Discord e Slack (0.3.1+): mesmo molde, com o canal onde o bot foi convidado.
+      discord: {
+        status: () => ipcRenderer.invoke("discord:status"),
+        connect: (token, channel) => ipcRenderer.invoke("discord:connect", token, channel),
+        pair: () => ipcRenderer.invoke("discord:pair"),
+        disconnect: () => ipcRenderer.invoke("discord:disconnect"),
+      },
+      slack: {
+        status: () => ipcRenderer.invoke("slack:status"),
+        connect: (token, channel) => ipcRenderer.invoke("slack:connect", token, channel),
+        pair: () => ipcRenderer.invoke("slack:pair"),
+        disconnect: () => ipcRenderer.invoke("slack:disconnect"),
       },
       // A tela mudou agentes ou conectou o celular: o relógio confere agora.
       refresh: () => ipcRenderer.invoke("agents:refresh"),

@@ -12,6 +12,7 @@ const {
   nativeImage,
   powerSaveBlocker,
   safeStorage,
+  session,
   shell,
 } = require("electron");
 const { readFileSync, writeFileSync, existsSync, mkdirSync } = require("node:fs");
@@ -31,10 +32,14 @@ const { createRpc, createWorker } = require("./worker.cjs");
 const { readFolderDocuments } = require("./folder.cjs");
 const { createAgentClock, createApi, createRemoteInbox, notificationFor } = require("./agents.cjs");
 const { createBridge } = require("./bridge.cjs");
+const { createBrowser } = require("./browser.cjs");
 const { createConnections, parseConnection } = require("./connections.cjs");
 const { createLocalAgents, fingerprint } = require("./local-agents.cjs");
+const { createLocalModel } = require("./local-model.cjs");
+const { createMedia } = require("./media.cjs");
 const { createRuntime } = require("./runtime.cjs");
 const { createTelegram } = require("./telegram.cjs");
+const { createChannel, discord: discordDriver, slack: slackDriver } = require("./channels.cjs");
 
 const TICK_MS = 1_000; // tempo máximo até o desktop pegar uma pergunta nova
 const RESCAN_EVERY_MS = 15_000; // mesmo ritmo do heartbeat: "Localizar IAs" na web espera isso
@@ -508,6 +513,10 @@ app.whenReady().then(() => {
   };
   const connections = createConnections({ file: join(dataDir, "conexoes.json"), safe, runtime });
   const bridge = createBridge();
+  const browser = createBrowser({ BrowserWindow, session, dialog });
+  // Voz e imagem (chave da OpenAI do próprio advogado) e modelo que roda nesta máquina.
+  const media = createMedia({ file: join(dataDir, "midia.json"), safe });
+  const localModel = createLocalModel({ file: join(dataDir, "modelo-local.json") });
   const toPage = (channel, payload) => {
     if (!win.isDestroyed() && isApp(win.webContents.getURL())) win.webContents.send(channel, payload);
   };
@@ -516,6 +525,9 @@ app.whenReady().then(() => {
     bridge,
     runtime,
     connections,
+    browser,
+    media,
+    localModel,
     grantsFile: join(dataDir, "agentes.json"),
     workRoot: join(app.getPath("documents"), "Jurix", "Agentes"),
     getEngine: (wish) => {
@@ -524,13 +536,13 @@ app.whenReady().then(() => {
     },
     // Trabalho pedido pelo celular: de tempos em tempos conta por lá em que etapa está.
     onProgress: ({ agentId, runId, name, step, channel }) => {
-      if (channel === "telegram") void telegram.send(`${name} ainda está trabalhando: ${step.toLowerCase()}.`).catch(() => {});
+      if (chats[channel]) void chats[channel].send(`${name} ainda está trabalhando: ${step.toLowerCase()}.`).catch(() => {});
       else void api({ action: "andamento", id: agentId, runId, texto: step }).catch(() => {});
     },
     onEvent: (event) => {
       toPage("agents:event", event);
-      if (event.channel === "telegram" && event.state !== "working")
-        void telegram.send(event.ok ? event.remote || `${event.name} terminou.` : `${event.name} não terminou: ${event.error}`).catch(() => {});
+      if (chats[event.channel] && event.state !== "working")
+        void chats[event.channel].send(event.ok ? event.remote || `${event.name} terminou.` : `${event.name} não terminou: ${event.error}`).catch(() => {});
       if (event.state === "working") return setStatus(`${event.name} trabalhando (${event.step})`);
       // Com a janela na frente a própria tela avisa; escondida, vira notificação.
       if (event.trigger === "horario" || !win.isFocused())
@@ -579,6 +591,8 @@ app.whenReady().then(() => {
         engines: Object.keys(installed),
         running: local.running(),
         connections: connections.list(),
+        media: media.status(),
+        localModel: localModel.status(),
         // valid: a autorização é para o texto atual do agente.
         grants: Object.fromEntries(
           cloud
@@ -616,6 +630,9 @@ app.whenReady().then(() => {
         ? options.connections.map(String)
         : (prior?.connections ?? null);
       const available = connections.list().filter((c) => !wanted || wanted.includes(c.id));
+      // Navegador: quem liga é o cadastro do agente (área "navegador"), nunca a página.
+      const browses = agent.computer === "livre" && (agent.areas || []).includes("navegador");
+      const speaks = (agent.areas || []).includes("midia");
       const { response, checkboxChecked } = await dialog.showMessageBox(win, {
         // Sem trava total: só marcando aqui, à mão, neste computador.
         ...(agent.computer === "livre" && {
@@ -630,6 +647,12 @@ app.whenReady().then(() => {
         message: `Autorizar ${agent.name} a trabalhar neste computador?`,
         detail: [
           LEVEL_TEXT[agent.computer],
+          browses
+            ? "NAVEGADOR: ele abre sites numa janela do Jurix, lê, clica e preenche formulários. Os logins que você fizer nessa janela ficam guardados só para ele, neste computador. Senha e captcha quem resolve é você; ele nunca digita senha. Não entre ali em banco nem em sistema onde um clique errado tenha consequência."
+            : "",
+          speaks
+            ? "VOZ E IMAGEM: ele pode criar imagens e áudios e passar áudios para texto com a sua chave da OpenAI. O custo cai na sua conta da OpenAI, e o que ele manda para lá sai deste computador."
+            : "",
           available.length
             ? `Ele também poderá usar as suas conexões: ${available.map((c) => c.name).join(", ")}.`
             : "",
@@ -658,6 +681,8 @@ app.whenReady().then(() => {
         folder,
         connections: available.map((c) => c.id),
         bypass: checkboxChecked === true,
+        browser: browses,
+        media: speaks,
       });
       return { granted: true, folder };
     }),
@@ -730,6 +755,31 @@ app.whenReady().then(() => {
   ipcMain.handle(
     "connections:remove",
     guard((_e, id) => (connections.remove(String(id)), { connections: connections.list() })),
+  );
+
+  // Voz e imagem: a chave fica cifrada aqui; a página só manda guardar ou apagar.
+  ipcMain.handle("media:connect", guard((_e, key, imageModel) => media.connect(key, imageModel)));
+  ipcMain.handle("media:disconnect", guard(() => media.disconnect()));
+  // Modelo local: ligar troca a IA de todos os agentes deste computador; confirma na janela do sistema.
+  ipcMain.handle("local-model:scan", guard(() => localModel.scan()));
+  ipcMain.handle("local-model:off", guard(() => localModel.off()));
+  ipcMain.handle(
+    "local-model:set",
+    guard(async (_e, choice) => {
+      const provider = String(choice?.provider || "");
+      const model = String(choice?.model || "");
+      const { response } = await dialog.showMessageBox(win, {
+        type: "question",
+        buttons: ["Usar o modelo local", "Cancelar"],
+        defaultId: 1,
+        cancelId: 1,
+        title: "Jurix",
+        message: `Usar o modelo local ${model} nos agentes deste computador?`,
+        detail:
+          "Os agentes que trabalham no computador passam a pensar nesse modelo, que roda nesta máquina: nada do que eles leem sai daqui e não gasta a sua assinatura. Modelo local costuma ser mais lento e errar mais que o Claude ou o ChatGPT: confira o resultado. O chat do Jurix IA continua na sua assinatura.",
+      });
+      return response === 0 ? localModel.set({ provider, model }) : localModel.status();
+    }),
   );
 
   const agents = createAgentClock({
@@ -821,6 +871,38 @@ app.whenReady().then(() => {
   ipcMain.handle("telegram:pair", guard(() => telegram.pair()));
   ipcMain.handle("telegram:disconnect", guard(() => telegram.disconnect()));
 
+  // Discord e Slack: bot do próprio advogado num canal dele, consultado daqui. Só comanda
+  // a pessoa que mandou o código e foi confirmada numa janela deste computador.
+  const chats = { telegram };
+  for (const [id, driver] of [["discord", discordDriver], ["slack", slackDriver]]) {
+    const chat = createChannel(driver, {
+      file: join(dataDir, `${id}.json`),
+      safe,
+      api,
+      onRun: (run) =>
+        void local.run({ agentId: run.agent_id, request: run.request, trigger: "manual", channel: id }),
+      confirmChat: async ({ name, channel }) =>
+        (
+          await ask({
+            type: "question",
+            buttons: ["Atender esta pessoa", "Não atender"],
+            defaultId: 1,
+            cancelId: 1,
+            title: "Jurix",
+            message: `Atender neste computador os pedidos de ${name} pelo ${driver.label}?`,
+            detail: `Essa pessoa mandou no canal ${channel} o código que o Jurix mostrou. Confirme só se é você: os pedidos que chegarem dela serão executados pelos seus agentes neste computador. As respostas saem nesse canal, e quem estiver nele lê: use um canal privado, só seu.`,
+          })
+        ).response === 0,
+    });
+    chats[id] = chat;
+    chat.start();
+    ipcMain.handle(`${id}:status`, guard(() => chat.status()));
+    ipcMain.handle(`${id}:connect`, guard((_e, token, channel) => chat.connect(token, channel)));
+    ipcMain.handle(`${id}:pair`, guard(() => chat.pair()));
+    ipcMain.handle(`${id}:disconnect`, guard(() => chat.disconnect()));
+  }
+  const chatConnected = () => Object.values(chats).some((chat) => chat.connected());
+
   // Ícone ao lado do relógio: fechar a janela não para os agentes que têm horário.
   // Quem não usa agentes continua como antes: fechar encerra o app.
   const tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
@@ -845,7 +927,7 @@ app.whenReady().then(() => {
     quitting = true;
   });
   win.on("close", (event) => {
-    if (quitting || (agents.scheduled() === 0 && !agents.remote() && !telegram.connected())) return;
+    if (quitting || (agents.scheduled() === 0 && !agents.remote() && !chatConnected())) return;
     event.preventDefault();
     win.hide();
     if (readState().trayHintShown || !Notification.isSupported()) return;
@@ -879,7 +961,7 @@ app.whenReady().then(() => {
     // Celular recém-conectado: pergunta já, sem esperar o primeiro pedido.
     if (agents.remote() && !phoneSeen) void phoneAllowed().catch(() => {});
     phoneSeen = agents.remote();
-    keepAwake(agents.remote() || telegram.connected() || local.running().length > 0);
+    keepAwake(agents.remote() || chatConnected() || local.running().length > 0);
     if (busy) return;
     busy = true;
     if (Date.now() - lastScan >= RESCAN_EVERY_MS) rescan();
@@ -910,6 +992,7 @@ app.whenReady().then(() => {
     clearInterval(timer);
     disposeWarm(); // o Claude de reserva não fica rodando depois de fechar o app
     local.stopAll(); // nem a IA de um agente no meio do trabalho
+    browser.closeAll(); // nem a janela de navegador dele
     bridge.stop();
   });
 });

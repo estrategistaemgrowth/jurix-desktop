@@ -204,7 +204,7 @@ function fakeSpawn(reply, onStart = () => {}) {
   };
 }
 
-function localSetup({ agent, spawnImpl, runtimeReady = true }) {
+function localSetup({ agent, spawnImpl, runtimeReady = true, browser = null }) {
   const dir = tmp();
   const calls = [];
   const events = [];
@@ -221,6 +221,7 @@ function localSetup({ agent, spawnImpl, runtimeReady = true }) {
     bridge: createBridge(),
     runtime: { status: async () => ({ ready: runtimeReady }), prepare: async () => prepared.push(1), path: () => "" },
     connections: { openFor: async () => ({ tools: [], warnings: [], has: () => false, close() {} }) },
+    browser,
     grantsFile: join(dir, "agentes.json"),
     workRoot: join(dir, "Agentes"),
     onEvent: (e) => events.push(e),
@@ -288,6 +289,75 @@ test("executor: roda a IA, usa a ponte e devolve arquivos e cartões", async () 
   // A chave da ponte morreu com a execução.
   const after = await fetch(mcp.url, { method: "POST", headers: mcp.headers, body: "{}" });
   assert.equal(after.status, 401);
+});
+
+test("navegador: só entra para agente sem trava que foi autorizado a navegar", async () => {
+  const agent = { id: "a1", name: "Vigia", instructions: "Confira sites.", routine: "", areas: ["navegador"], computer: "livre", engine: null };
+  /** Roda o agente e devolve o que a IA enxergou (ferramentas e instruções) e o que o navegador recebeu. */
+  const attempt = async (cloudAgent, grant) => {
+    const web = { opened: [], called: [], closed: 0 };
+    const browser = {
+      openFor: (who) => {
+        web.opened.push(who);
+        return {
+          tools: [{ name: "navegador_abrir", description: "Abre", parameters: { type: "object", properties: {} } }],
+          has: (name) => name === "navegador_abrir",
+          call: async (name, args) => (web.called.push([name, args]), "página"),
+          close: () => web.closed++,
+        };
+      },
+    };
+    const seen = {};
+    const spawnImpl = (cmd, args, options) =>
+      fakeSpawn({ type: "result", result: "ok" }, async () => {
+        const mcp = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1], "utf8")).mcpServers.jurix;
+        const post = async (body) =>
+          (await fetch(mcp.url, { method: "POST", headers: { ...mcp.headers, "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...body }) })).json();
+        seen.tools = (await post({ method: "tools/list" })).result.tools.map((t) => t.name);
+        seen.call = (await post({ method: "tools/call", params: { name: "navegador_abrir", arguments: { url: "https://example.com" } } })).result;
+        seen.system = readFileSync(args[args.indexOf("--append-system-prompt-file") + 1], "utf8");
+      })(cmd, args, options);
+    const { local, events } = localSetup({ agent: cloudAgent, spawnImpl, browser });
+    local.grant(cloudAgent, grant);
+    const result = await local.run({ agentId: "a1" });
+    assert.equal(result.ok, true);
+    return { web, seen, events, granted: local.grants().a1 };
+  };
+
+  // Autorizado: ganha as ferramentas, a ordem escrita e a janela fecha no fim.
+  const yes = await attempt(agent, { level: "livre", browser: true });
+  assert.equal(yes.granted.browser, true);
+  assert.deepEqual(yes.seen.tools, ["listar_prazos", "navegador_abrir"]);
+  assert.equal(yes.seen.call.content[0].text, "página");
+  assert.deepEqual(yes.web.called, [["navegador_abrir", { url: "https://example.com" }]]);
+  assert.equal(yes.web.opened[0].agentId, "a1");
+  assert.match(yes.seen.system, /NAVEGADOR: .*navegador_pedir_ajuda/);
+  assert.ok(yes.events.some((e) => e.step === "Navegando"));
+  assert.equal(yes.web.closed, 1);
+
+  // Sem a autorização de navegar: nenhuma ferramenta de navegador, nem a janela.
+  const no = await attempt(agent, { level: "livre" });
+  assert.equal(no.granted.browser, false);
+  assert.deepEqual(no.seen.tools, ["listar_prazos"]);
+  assert.equal(no.seen.call.isError, true);
+  assert.deepEqual([no.web.opened.length, no.web.called.length], [0, 0]);
+  assert.doesNotMatch(no.seen.system, /NAVEGADOR:/);
+
+  // Nível pasta nunca navega, mesmo que alguém peça na autorização.
+  const folder = await attempt({ ...agent, computer: "pasta" }, { level: "livre", browser: true });
+  assert.equal(folder.granted.browser, false);
+  assert.deepEqual(folder.seen.tools, ["listar_prazos"]);
+  assert.equal(folder.web.opened.length, 0);
+});
+
+test("navegador: autorização antiga, sem o campo, lê como quem não navega", () => {
+  const dir = tmp();
+  const local = createLocalAgents({ grantsFile: join(dir, "g.json"), workRoot: dir });
+  const agent = { id: "a1", name: "X", instructions: "i", routine: "", areas: ["navegador"], computer: "livre" };
+  local.grant(agent, { level: "livre", browser: true });
+  assert.equal(local.grants().a1.browser, true);
+  writeFileSync(join(dir, "g.json"), JSON.stringify({ a1: { name: "X", level: "livre", fingerprint: fingerprint(agent) } }));
+  assert.equal(local.grants().a1.browser, false);
 });
 
 test("pedido que veio do celular conta o andamento de tempos em tempos; pela tela, não", async () => {
