@@ -1,4 +1,4 @@
-"""Gera as artes do instalador a partir do ícone do Jurix.
+"""Gera as artes do instalador a partir do ícone do Juvya (icon.png, gerado do SVG aprovado da marca).
 
 Uso: python desktop/build/make-assets.py [caminho/da/fonte-de-titulo.ttf]
 Saídas (nesta pasta): icon.ico, installer-sidebar.bmp (Windows), icon-1024.png,
@@ -26,7 +26,7 @@ def font(size, title_font):
 
 
 def ink_background(w, h, glow_at):
-    """Tinta Jurix com brilho roxo saindo de um canto (mesmo gesto do onboarding)."""
+    """Tinta Juvya com brilho roxo saindo de um canto (mesmo gesto do onboarding)."""
     img = Image.new("RGB", (w, h), INK)
     glow = Image.new("RGB", (w, h), INK)
     d = ImageDraw.Draw(glow)
@@ -47,14 +47,14 @@ def main():
     icon = Image.open(HERE / "icon.png").convert("RGBA")
 
     icon.save(HERE / "icon.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
-    # O Mac exige ícone de pelo menos 512x512; o icon.png do site tem 500x500.
+    # O Mac exige ícone de pelo menos 512x512.
     icon.resize((1024, 1024), Image.LANCZOS).save(HERE / "icon-1024.png")
 
     # Lateral das telas do instalador do Windows: 164x314, BMP 24 bits.
     side = ink_background(164, 314, (150, 330))
     paste_icon(side, icon, 96, (82, 104))
     d = ImageDraw.Draw(side)
-    d.text((82, 196), "Jurix", font=font(30, title_font), fill=(255, 255, 255), anchor="mm")
+    d.text((82, 196), "Juvya", font=font(30, title_font), fill=(255, 255, 255), anchor="mm")
     d.text((82, 226), "para computador", font=ImageFont.truetype("C:/Windows/Fonts/segoeui.ttf", 13),
            fill=(205, 196, 235), anchor="mm")
     side.save(HERE / "installer-sidebar.bmp")
@@ -64,7 +64,7 @@ def main():
         w, h = 640 * scale, 420 * scale
         bg = ink_background(w, h, (w, h))
         d = ImageDraw.Draw(bg)
-        d.text((w // 2, 74 * scale), "Arraste o Jurix para Aplicativos", font=font(26 * scale, title_font),
+        d.text((w // 2, 74 * scale), "Arraste o Juvya para Aplicativos", font=font(26 * scale, title_font),
                fill=(255, 255, 255), anchor="mm")
         # Seta entre o app e a pasta Aplicativos.
         y = 220 * scale

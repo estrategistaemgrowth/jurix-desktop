@@ -1,4 +1,4 @@
-// Jurix Desktop: o mesmo Jurix web numa janela, mais o motor de IA local.
+// Juvya Desktop: o mesmo Juvya web numa janela, mais o motor de IA local.
 // Login, telas e regras são os da nuvem; o app só executa as tarefas de IA do
 // usuário logado na assinatura dele (Claude Code, Codex ou Antigravity).
 const {
@@ -58,18 +58,31 @@ const INSTALL_PAGES = {
   agy: "https://antigravity.google",
 };
 
+// O app se chamava Jurix: quem já tinha instalado continua na mesma pasta de dados (login,
+// agentes autorizados, chaves, Python e Node). Antes do bloqueio de janela única, que usa essa pasta.
+const LEGACY_DATA = join(app.getPath("appData"), "Jurix");
+if (existsSync(LEGACY_DATA)) app.setPath("userData", LEGACY_DATA);
 // Ícone e grupo próprios na barra de tarefas do Windows (senão aparece o do Electron).
 if (process.platform === "win32") app.setAppUserModelId("work.jurix.desktop");
 // Uma janela só: abrir o atalho de novo traz a janela que já está aberta.
 const isFirstInstance = app.requestSingleInstanceLock();
-/** Aba Agentes da Jurix IA. */
+/** Aba Agentes da Vya. */
 const AGENTS_PATH = "/jurix-ia?tab=agentes";
 /** Aberto junto com o computador: fica só ao lado do relógio, sem janela na frente. */
 const HIDDEN_ARG = "--segundo-plano";
 const startHidden =
   process.argv.includes(HIDDEN_ARG) ||
   (process.platform === "darwin" && app.getLoginItemSettings().wasOpenedAtLogin);
-if (!isFirstInstance) app.quit();
+if (!isFirstInstance) {
+  // Mac: a atualização é manual e o Jurix antigo, se estiver aberto, segura a pasta de dados.
+  if (process.platform === "darwin" && existsSync("/Applications/Jurix.app")) {
+    dialog.showErrorBox(
+      "O Jurix agora é Juvya",
+      "Se o Jurix antigo estiver aberto, saia dele (Cmd+Q). Depois apague o Jurix da pasta Aplicativos e abra o Juvya de novo.",
+    );
+  }
+  app.quit();
+}
 
 // Config pública (as mesmas que vão no bundle do site); env sobrescreve.
 function loadConfig() {
@@ -125,10 +138,10 @@ function releaseNotes(info) {
     .map((l) => l.replace(/^\s*[-*•#]+\s*/, "").trim())
     .filter((l) => l.length > 2)
     .slice(0, 8);
-  return items.length > 0 ? items : ["Melhorias e correções para o Jurix funcionar melhor."];
+  return items.length > 0 ? items : ["Melhorias e correções para o Juvya funcionar melhor."];
 }
 
-// Atualização do app numa janela do Jurix: versão nova, o que mudou e progresso.
+// Atualização do app numa janela do Juvya: versão nova, o que mudou e progresso.
 // Windows: baixa e instala ao reiniciar. Mac (sem assinatura da Apple não há
 // instalação automática): abre o download do instalador novo.
 function setupUpdates(win) {
@@ -232,7 +245,7 @@ app.whenReady().then(() => {
 
   const config = loadConfig();
   const appOrigin = new URL(config.appUrl).origin;
-  /** Origem exata: "https://jurix.work.outro.com" começa igual e não é o Jurix. */
+  /** Origem exata: "https://jurix.work.outro.com" começa igual e não é o Juvya. */
   const isApp = (url) => {
     try {
       return new URL(url).origin === appOrigin;
@@ -245,7 +258,7 @@ app.whenReady().then(() => {
     height: 900,
     minWidth: 960,
     minHeight: 640,
-    title: "Jurix",
+    title: "Juvya",
     icon: ICON,
     show: !startHidden,
     webPreferences: {
@@ -272,7 +285,7 @@ app.whenReady().then(() => {
     win.webContents.getUserAgent().replace(/ (Electron|jurix-desktop)\/\S+/g, ""),
   );
 
-  // Links para fora do Jurix abrem no navegador padrão, nunca dentro do app.
+  // Links para fora do Juvya abrem no navegador padrão, nunca dentro do app.
   // Só http/https vai para o navegador: "about:blank" (imprimir) abria no Windows
   // a tela "Obter um aplicativo para abrir este link".
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -280,7 +293,7 @@ app.whenReady().then(() => {
     return { action: isApp(url) ? "allow" : "deny" };
   });
 
-  // O app abre direto no login do Jurix (que manda para o /dashboard quem já está
+  // O app abre direto no login do Juvya (que manda para o /dashboard quem já está
   // logado), passando pela tela de abertura animada em vez de piscar em branco.
   const AUTH_URL = `${config.appUrl}/auth`;
   win.loadFile(SPLASH);
@@ -307,8 +320,8 @@ app.whenReady().then(() => {
   const setStatus = (text) => {
     if (text === lastStatus || win.isDestroyed()) return;
     lastStatus = text;
-    // Na janela só a marca Jurix; o motor (Claude, Codex...) fica no log.
-    win.setTitle(/trabalhando/.test(text) ? "Jurix · Jurix IA trabalhando" : "Jurix");
+    // Na janela só a marca Juvya; o motor (Claude, Codex...) fica no log.
+    win.setTitle(/trabalhando/.test(text) ? "Juvya · Vya trabalhando" : "Juvya");
     console.log(`[jurix-desktop] IA local: ${text}`);
   };
 
@@ -361,8 +374,10 @@ app.whenReady().then(() => {
     await startLogin(name, installed[name], (url) => shell.openExternal(url));
     return loginStatus(name, installed[name]);
   });
-  // Python e Node dos agentes: confere e instala o que faltar, numa pasta só do Jurix.
+  // Python e Node dos agentes: confere e instala o que faltar, numa pasta só do Juvya.
   const dataDir = app.getPath("userData");
+  // Pasta de trabalho dos agentes em Documentos: quem já tinha a "Jurix" continua nela.
+  const workBrand = existsSync(join(app.getPath("documents"), "Jurix")) ? "Jurix" : "Juvya";
   const runtime = createRuntime({ root: join(dataDir, "ambiente") });
   const prepareComputer = (sender) =>
     runtime
@@ -379,7 +394,7 @@ app.whenReady().then(() => {
     win.loadURL(`${config.appUrl}/dashboard`);
   });
 
-  // "Anexar pasta" do Jurix IA. Só o Jurix (appOrigin) pode pedir, e nada é lido sem
+  // "Anexar pasta" da Vya. Só o Juvya (appOrigin) pode pedir, e nada é lido sem
   // o advogado escolher a pasta na janela do sistema.
   ipcMain.handle("files:pick-folder", async (event) => {
     if (new URL(event.senderFrame.url).origin !== appOrigin) return null;
@@ -390,7 +405,7 @@ app.whenReady().then(() => {
     return canceled || !filePaths[0] ? null : readFolderDocuments(filePaths[0]);
   });
 
-  // "Abrir o Jurix junto com o computador" (tela Agentes). Só o Jurix pode mudar.
+  // "Abrir o Juvya junto com o computador" (tela Agentes). Só o Juvya pode mudar.
   const loginItem = process.platform === "win32" ? { args: [HIDDEN_ARG] } : {};
   const autoStart = () => app.getLoginItemSettings(loginItem).openAtLogin;
   const fromJurix = (event) => new URL(event.senderFrame.url).origin === appOrigin;
@@ -402,7 +417,7 @@ app.whenReady().then(() => {
     return autoStart();
   });
 
-  // Sessão do Supabase que o próprio Jurix web grava no localStorage (sb-<ref>-auth-token).
+  // Sessão do Supabase que o próprio Juvya web grava no localStorage (sb-<ref>-auth-token).
   async function readSession() {
     if (win.isDestroyed() || !isApp(win.webContents.getURL())) return null;
     return win.webContents.executeJavaScript(`(() => {
@@ -425,10 +440,10 @@ app.whenReady().then(() => {
   }
 
   // A chave pública (publishable) do Supabase é a mesma que o site manda em toda
-  // requisição; o app a pega do tráfego do próprio Jurix em vez de exigir config.
+  // requisição; o app a pega do tráfego do próprio Juvya em vez de exigir config.
   let apiKey = config.supabaseKey;
   // Um só listener por sessão (o Electron substitui o anterior): também marca as
-  // chamadas à API do Jurix com X-Jurix-Desktop, para a nuvem usar a IA deste PC.
+  // chamadas à API do Juvya com X-Jurix-Desktop, para a nuvem usar a IA deste PC.
   // No navegador comum o cabeçalho não existe e a IA é a do escritório.
   win.webContents.session.webRequest.onBeforeSendHeaders(
     { urls: ["https://*.supabase.co/*", `${appOrigin}/api/*`] },
@@ -509,7 +524,14 @@ app.whenReady().then(() => {
         throw new Error("Este computador não tem cofre de senhas disponível para guardar a chave.");
       return safeStorage.encryptString(text).toString("base64");
     },
-    decrypt: (stored) => safeStorage.decryptString(Buffer.from(stored, "base64")),
+    decrypt(stored) {
+      try {
+        return safeStorage.decryptString(Buffer.from(stored, "base64"));
+      } catch {
+        // Cofre trocado (outro usuário do sistema, ou o Chaveiro do Mac depois da troca de nome do app).
+        throw Object.assign(new Error("Não consegui ler a chave guardada neste computador. Desconecte e conecte de novo."), { fatal: true });
+      }
+    },
   };
   const connections = createConnections({ file: join(dataDir, "conexoes.json"), safe, runtime });
   const bridge = createBridge();
@@ -529,7 +551,7 @@ app.whenReady().then(() => {
     media,
     localModel,
     grantsFile: join(dataDir, "agentes.json"),
-    workRoot: join(app.getPath("documents"), "Jurix", "Agentes"),
+    workRoot: join(app.getPath("documents"), workBrand, "Agentes"),
     getEngine: (wish) => {
       const name = installed[wish] ? wish : engine;
       return name ? { name, path: installed[name] } : null;
@@ -553,7 +575,7 @@ app.whenReady().then(() => {
   /** Direto do banco (RLS), com o login do usuário: o que a página diz não vale como prova. */
   async function cloudRows(path, failure) {
     const session = await readSession();
-    if (!session?.token || !apiKey) throw new Error("Entre no Jurix primeiro.");
+    if (!session?.token || !apiKey) throw new Error("Entre no Juvya primeiro.");
     const base = config.supabaseUrl || `https://${session.ref}.supabase.co`;
     const res = await fetch(`${base}/rest/v1/${path}`, {
       headers: { apikey: apiKey, Authorization: `Bearer ${session.token}` },
@@ -608,7 +630,7 @@ app.whenReady().then(() => {
   ipcMain.handle("agents:prepare", guard((event) => prepareComputer(event.sender)));
   const LEVEL_TEXT = {
     pasta:
-      "Ele vai criar e alterar arquivos só na pasta de trabalho dele (Documentos › Jurix › Agentes) e na pasta que você escolher. Com o Claude ele não usa o terminal; com o ChatGPT ou o Gemini, os comandos rodam na área protegida da própria IA.",
+      `Ele vai criar e alterar arquivos só na pasta de trabalho dele (Documentos › ${workBrand} › Agentes) e na pasta que você escolher. Com o Claude ele não usa o terminal; com o ChatGPT ou o Gemini, os comandos rodam na área protegida da própria IA.`,
     livre:
       "SEM TRAVA: ele vai usar o terminal, Python, a internet e os arquivos deste computador sem perguntar a cada passo. A IA mantém a revisão de segurança dela, mas um agente assim pode alterar ou apagar arquivos. Autorize só agentes cujas instruções você escreveu ou conferiu.",
   };
@@ -643,12 +665,12 @@ app.whenReady().then(() => {
         buttons: ["Autorizar neste computador", "Cancelar"],
         defaultId: 1,
         cancelId: 1,
-        title: "Jurix",
+        title: "Juvya",
         message: `Autorizar ${agent.name} a trabalhar neste computador?`,
         detail: [
           LEVEL_TEXT[agent.computer],
           browses
-            ? "NAVEGADOR: ele abre sites numa janela do Jurix, lê, clica e preenche formulários. Os logins que você fizer nessa janela ficam guardados só para ele, neste computador. Senha e captcha quem resolve é você; ele nunca digita senha. Não entre ali em banco nem em sistema onde um clique errado tenha consequência."
+            ? "NAVEGADOR: ele abre sites numa janela do Juvya, lê, clica e preenche formulários. Os logins que você fizer nessa janela ficam guardados só para ele, neste computador. Senha e captcha quem resolve é você; ele nunca digita senha. Não entre ali em banco nem em sistema onde um clique errado tenha consequência."
             : "",
           speaks
             ? "VOZ E IMAGEM: ele pode criar imagens e áudios e passar áudios para texto com a sua chave da OpenAI. O custo cai na sua conta da OpenAI, e o que ele manda para lá sai deste computador."
@@ -701,12 +723,12 @@ app.whenReady().then(() => {
       if (text && grant?.level === "livre" && !trustedChat.has(agentId)) {
         const { response } = await ask({
           type: "warning",
-          buttons: ["Mandar e permitir até fechar o Jurix", "Cancelar"],
+          buttons: ["Mandar e permitir até fechar o Juvya", "Cancelar"],
           defaultId: 1,
           cancelId: 1,
-          title: "Jurix",
+          title: "Juvya",
           message: `Mandar este pedido a ${grant.name || "este agente"}, que trabalha sem trava neste computador?`,
-          detail: `${clip(text, 600)}\n\nPermitindo, os próximos pedidos que você escrever para ele seguem direto até você fechar o Jurix.`,
+          detail: `${clip(text, 600)}\n\nPermitindo, os próximos pedidos que você escrever para ele seguem direto até você fechar o Juvya.`,
         });
         if (response !== 0) return { ok: false, error: "Você cancelou o pedido." };
         trustedChat.add(agentId);
@@ -735,7 +757,7 @@ app.whenReady().then(() => {
         buttons: ["Conectar", "Cancelar"],
         defaultId: 1,
         cancelId: 1,
-        title: "Jurix",
+        title: "Juvya",
         message: `Conectar "${parsed.name}" aos seus agentes?`,
         detail: [
           parsed.url
@@ -773,10 +795,10 @@ app.whenReady().then(() => {
         buttons: ["Usar o modelo local", "Cancelar"],
         defaultId: 1,
         cancelId: 1,
-        title: "Jurix",
+        title: "Juvya",
         message: `Usar o modelo local ${model} nos agentes deste computador?`,
         detail:
-          "Os agentes que trabalham no computador passam a pensar nesse modelo, que roda nesta máquina: nada do que eles leem sai daqui e não gasta a sua assinatura. Modelo local costuma ser mais lento e errar mais que o Claude ou o ChatGPT: confira o resultado. O chat do Jurix IA continua na sua assinatura.",
+          "Os agentes que trabalham no computador passam a pensar nesse modelo, que roda nesta máquina: nada do que eles leem sai daqui e não gasta a sua assinatura. Modelo local costuma ser mais lento e errar mais que o Claude ou o ChatGPT: confira o resultado. O chat da Vya continua na sua assinatura.",
       });
       return response === 0 ? localModel.set({ provider, model }) : localModel.status();
     }),
@@ -807,10 +829,10 @@ app.whenReady().then(() => {
       buttons: ["Atender este celular", "Não atender"],
       defaultId: 1,
       cancelId: 1,
-      title: "Jurix",
+      title: "Juvya",
       message: `Atender neste computador os pedidos do celular +${link.phone}?`,
       detail:
-        "Esse celular foi conectado à sua Jurix IA pelo WhatsApp. Confirme só se o número é seu: os pedidos que chegarem dele serão executados pelos seus agentes neste computador.",
+        "Esse celular foi conectado à sua Vya pelo WhatsApp. Confirme só se o número é seu: os pedidos que chegarem dele serão executados pelos seus agentes neste computador.",
     });
     if (response !== 0) {
       refusedPhone = link.phone;
@@ -845,13 +867,13 @@ app.whenReady().then(() => {
           buttons: ["Atender esta conversa", "Não atender"],
           defaultId: 1,
           cancelId: 1,
-          title: "Jurix",
+          title: "Juvya",
           message: `Atender neste computador os pedidos do Telegram de ${name}?`,
           detail:
-            "Essa conversa mandou o código que o Jurix mostrou. Confirme só se é você: os pedidos que chegarem dela serão executados pelos seus agentes neste computador.",
+            "Essa conversa mandou o código que o Juvya mostrou. Confirme só se é você: os pedidos que chegarem dela serão executados pelos seus agentes neste computador.",
         })
       ).response === 0,
-    // Nota de voz: a transcrição é a do escritório, a mesma do ditado do Jurix IA.
+    // Nota de voz: a transcrição é a do escritório, a mesma do ditado da Vya.
     transcribe: async (buffer) => {
       const token = (await readSession())?.token;
       if (!token) return null;
@@ -888,9 +910,9 @@ app.whenReady().then(() => {
             buttons: ["Atender esta pessoa", "Não atender"],
             defaultId: 1,
             cancelId: 1,
-            title: "Jurix",
+            title: "Juvya",
             message: `Atender neste computador os pedidos de ${name} pelo ${driver.label}?`,
-            detail: `Essa pessoa mandou no canal ${channel} o código que o Jurix mostrou. Confirme só se é você: os pedidos que chegarem dela serão executados pelos seus agentes neste computador. As respostas saem nesse canal, e quem estiver nele lê: use um canal privado, só seu.`,
+            detail: `Essa pessoa mandou no canal ${channel} o código que o Juvya mostrou. Confirme só se é você: os pedidos que chegarem dela serão executados pelos seus agentes neste computador. As respostas saem nesse canal, e quem estiver nele lê: use um canal privado, só seu.`,
           })
         ).response === 0,
     });
@@ -907,10 +929,10 @@ app.whenReady().then(() => {
   // Quem não usa agentes continua como antes: fechar encerra o app.
   const tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   let quitting = false;
-  tray.setToolTip("Jurix");
+  tray.setToolTip("Juvya");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Abrir o Jurix", click: showWindow },
+      { label: "Abrir o Juvya", click: showWindow },
       {
         label: "Agentes",
         click: () => {
@@ -933,7 +955,7 @@ app.whenReady().then(() => {
     if (readState().trayHintShown || !Notification.isSupported()) return;
     saveState({ trayHintShown: true });
     new Notification({
-      title: "O Jurix continua trabalhando",
+      title: "O Juvya continua trabalhando",
       body: "Seus agentes seguem trabalhando. Para encerrar, use o ícone ao lado do relógio.",
       icon: ICON,
     }).show();
@@ -970,14 +992,14 @@ app.whenReady().then(() => {
       const { running } = await worker.tick();
       setStatus(
         !engine
-          ? "nenhuma IA instalada (usando a IA do Jurix)"
+          ? "nenhuma IA instalada (usando a IA do Juvya)"
           : running > 0
             ? `${label} trabalhando (${running})`
             : `${label} conectado`,
       );
       lastError = "";
     } catch (e) {
-      setStatus(e.code === "NO_SESSION" ? `${label} (entre no Jurix)` : `${label} sem conexão`);
+      setStatus(e.code === "NO_SESSION" ? `${label} (entre no Juvya)` : `${label} sem conexão`);
       // Registra o erro uma vez, não a cada volta do laço.
       if (e.code !== "NO_SESSION" && e.message !== lastError) {
         console.error("[jurix-desktop]", e.message);

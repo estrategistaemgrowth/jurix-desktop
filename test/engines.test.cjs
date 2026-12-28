@@ -54,12 +54,12 @@ test("contexto da pergunta vai na mensagem; o system fica fixo (Claude pré-aber
   const context = `${CONTEXT_PREFIX}: hoje é 30/10/2026.`;
   const built = buildPrompt({
     messages: [
-      { role: "system", content: "Você é o Jurix IA." },
+      { role: "system", content: "Você é a Vya." },
       { role: "system", content: context },
       { role: "user", content: "Oi?" },
     ],
   });
-  assert.equal(built.system, "Você é o Jurix IA.");
+  assert.equal(built.system, "Você é a Vya.");
   assert.ok(built.prompt.startsWith(context));
   assert.equal(built.warmable, true);
   assert.equal(buildPrompt({ messages: [{ role: "user", content: "x" }] }).warmable, false);

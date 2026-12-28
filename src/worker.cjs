@@ -1,4 +1,4 @@
-// Laço do Jurix Desktop: avisa o servidor que está online, pega as tarefas de IA
+// Laço do Juvya Desktop: avisa o servidor que está online, pega as tarefas de IA
 // do usuário logado e devolve as respostas. Só fala com o banco pelas RPCs das
 // migrations local_ai_* (fila, batida e texto parcial), sempre com o token da
 // sessão do próprio usuário.
@@ -13,7 +13,7 @@ function createRpc({ getApiKey, getAuth, fetchImpl = fetch }) {
     const { token, supabaseUrl } = (await getAuth()) || {};
     const apiKey = getApiKey();
     if (!token || !supabaseUrl || !apiKey) {
-      throw Object.assign(new Error("Sem sessão no Jurix."), { code: "NO_SESSION" });
+      throw Object.assign(new Error("Sem sessão no Juvya."), { code: "NO_SESSION" });
     }
     const res = await fetchImpl(`${supabaseUrl}/rest/v1/rpc/${fn}`, {
       method: "POST",
@@ -39,7 +39,7 @@ function createWorker({ rpc, heartbeat, onPreferred = () => {}, execute, now = D
   let lastHeartbeat = -Infinity;
   const running = new Set();
 
-  // Texto parcial para a tela do Jurix IA, no máximo a cada PROGRESS_EVERY_MS.
+  // Texto parcial para a tela da Vya, no máximo a cada PROGRESS_EVERY_MS.
   // Banco sem a RPC (migration local_ai_partial pendente): para de tentar.
   let progressSupported = true;
   function progress(jobId) {

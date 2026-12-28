@@ -68,7 +68,7 @@ function createLocalModel({ file, fetchImpl = fetch }) {
           ANTHROPIC_DEFAULT_HAIKU_MODEL: s.model,
           ANTHROPIC_DEFAULT_SONNET_MODEL: s.model,
           ANTHROPIC_DEFAULT_OPUS_MODEL: s.model,
-          // As ferramentas do Jurix vão direto na lista: modelo pequeno não sabe procurar as adiadas.
+          // As ferramentas do Juvya vão direto na lista: modelo pequeno não sabe procurar as adiadas.
           ENABLE_TOOL_SEARCH: "false",
           CLAUDE_CODE_ATTRIBUTION_HEADER: "0",
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",

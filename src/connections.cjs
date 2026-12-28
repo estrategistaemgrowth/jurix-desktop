@@ -1,6 +1,6 @@
-// Conexões do advogado com outros sistemas por MCP (Notion, Google, etc.). O Jurix
+// Conexões do advogado com outros sistemas por MCP (Notion, Google, etc.). O Juvya
 // é quem conversa com elas: a chave de acesso fica cifrada neste computador, nunca
-// vai para a nuvem do Jurix nem para a IA, que só vê as ferramentas liberadas.
+// vai para a nuvem do Juvya nem para a IA, que só vê as ferramentas liberadas.
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 const { existsSync, readFileSync, writeFileSync } = require("node:fs");

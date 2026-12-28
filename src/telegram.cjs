@@ -1,4 +1,4 @@
-// Canal Telegram da Jurix IA. O advogado cria um bot (no @BotFather), cola o token
+// Canal Telegram da Vya. O advogado cria um bot (no @BotFather), cola o token
 // aqui e manda do próprio Telegram o código que a tela mostra. É este computador que
 // pergunta ao Telegram se chegou mensagem: nada fica exposto na internet, o token não
 // sai daqui (fica cifrado) e só a conversa confirmada numa janela do sistema comanda.
@@ -6,7 +6,7 @@ const { randomBytes } = require("node:crypto");
 const { readFileSync, writeFileSync, rmSync } = require("node:fs");
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sem 0/O, 1/I/L
-const CODE_RE = /^\s*jurix[\s:-]+([a-z0-9]{4})[\s-]?([a-z0-9]{4})\s*$/i;
+const CODE_RE = /^\s*(?:juvya|jurix)[\s:-]+([a-z0-9]{4})[\s-]?([a-z0-9]{4})\s*$/i;
 const CODE_MS = 15 * 60_000;
 const MAX_TEXT = 4000;
 const MAX_VOICE_BYTES = 5 * 1024 * 1024;
@@ -67,7 +67,7 @@ function createTelegram({ file, safe, api, confirmChat, onRun, transcribe = asyn
       const name = [chat.first_name, chat.last_name].filter(Boolean).join(" ") || "sem nome";
       if (!(await confirmChat({ name: chat.username ? `${name} (@${chat.username})` : name }))) return;
       save({ chatId: chat.id, chatName: name });
-      await send("Telegram conectado. Mande o pedido por aqui, do jeito que você falaria com a equipe. Lembre: o computador precisa ficar ligado com o Jurix aberto.", chat.id);
+      await send("Telegram conectado. Mande o pedido por aqui, do jeito que você falaria com a equipe. Lembre: o computador precisa ficar ligado com o Juvya aberto.", chat.id);
       return;
     }
     if (chat.id !== load().chatId) return;
@@ -83,7 +83,7 @@ function createTelegram({ file, safe, api, confirmChat, onRun, transcribe = asyn
       await send(answer.text);
       for (const run of answer.runs || []) onRun(run);
     } catch (e) {
-      await send(e.code === "NO_SESSION" ? "O Jurix do seu computador está sem login. Abra o Jurix e entre na conta." : "Não consegui terminar esse pedido agora. Tente de novo em alguns minutos.");
+      await send(e.code === "NO_SESSION" ? "O Juvya do seu computador está sem login. Abra o Juvya e entre na conta." : "Não consegui terminar esse pedido agora. Tente de novo em alguns minutos.");
       if (e.code !== "NO_SESSION") log.error(`[jurix-desktop] telegram: ${e.message}`);
     }
   }
@@ -102,7 +102,7 @@ function createTelegram({ file, safe, api, confirmChat, onRun, transcribe = asyn
         }
       } catch (e) {
         // 401: token revogado; 409: outro programa usa este bot.
-        failure = e.status === 401 ? "O Telegram recusou o token do bot. Conecte de novo." : e.status === 409 ? "Outro programa está usando este bot. Crie um bot só para o Jurix." : "";
+        failure = e.fatal ? e.message : e.status === 401 ? "O Telegram recusou o token do bot. Conecte de novo." : e.status === 409 ? "Outro programa está usando este bot. Crie um bot só para o Juvya." : "";
         if (failure) break;
         await new Promise((r) => setTimeout(r, 10_000));
       }
@@ -118,7 +118,7 @@ function createTelegram({ file, safe, api, confirmChat, onRun, transcribe = asyn
     status() {
       const s = load();
       if (pending && now() >= pending.until) pending = null;
-      return { bot: s.token ? s.bot : null, chat: s.chatName || null, code: pending ? `${pending.code.slice(0, 4)}-${pending.code.slice(4)}` : null, error: failure || undefined };
+      return { bot: s.token ? s.bot : null, chat: s.chatName || null, code: pending ? `${pending.code.slice(0, 4)}-${pending.code.slice(4)}` : null, word: "JUVYA", error: failure || undefined };
     },
     /** Confere o token com o Telegram, guarda cifrado e gera o código da conversa. */
     async connect(token) {

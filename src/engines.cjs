@@ -1,4 +1,4 @@
-// Executa uma tarefa de IA do Jurix no CLI logado na assinatura do próprio usuário
+// Executa uma tarefa de IA do Juvya no CLI logado na assinatura do próprio usuário
 // (Claude Code, Codex ou Antigravity) e devolve no formato que o servidor espera:
 // { content, toolCalls?, usage? }.
 const { spawn, execFileSync } = require("node:child_process");
@@ -10,7 +10,7 @@ const { join } = require("node:path");
 const ENGINES = ["claude", "codex", "agy"];
 const RUN_TIMEOUT_MS = 170_000; // um pouco abaixo dos 180 s que o servidor espera
 
-// O Jurix só precisa de TEXTO dos CLIs: tudo que deixa o agente agir na máquina fica
+// O Juvya só precisa de TEXTO dos CLIs: tudo que deixa o agente agir na máquina fica
 // desligado (nada de terminal, navegador, conectores ou MCP do usuário).
 // Codex: sem shell, sem navegador, sem apps e sem os servidores MCP da config do usuário.
 const CODEX_LOCKDOWN_ARGS = [
@@ -61,7 +61,7 @@ const CANDIDATES = {
 };
 
 // Windows: o PATH do app é o de quando ele abriu, e o instalador de qualquer CLI só
-// grava o novo no registro. Lido de lá, o motor aparece sem reabrir o Jurix.
+// grava o novo no registro. Lido de lá, o motor aparece sem reabrir o Juvya.
 function freshWinEnv() {
   const read = (key) => {
     try {
@@ -102,7 +102,7 @@ function whichFromShell(name) {
 
 /**
  * Codex do npm: o codex.js inicia o codex.exe sem esconder o console, e num app sem
- * terminal (o Jurix) o Windows abre uma janela preta a cada pergunta. Chamando o
+ * terminal (o Juvya) o Windows abre uma janela preta a cada pergunta. Chamando o
  * codex.exe direto, a janela fica escondida (windowsHide).
  */
 function nativeCodex(jsPath) {
@@ -195,7 +195,7 @@ function finishOn(proc, input, marker) {
 
 // Claude pré-aberto: o programa leva 3-4 s só para subir (medido: 7 s por chamada
 // abrindo na hora, ~1,5 s com ele já de pé). Fica um de reserva, com as instruções
-// fixas do Jurix IA; cada processo atende UMA pergunta e é descartado, então nada
+// fixas da Vya; cada processo atende UMA pergunta e é descartado, então nada
 // passa de uma conversa para outra.
 const WARM_IDLE_MS = 10 * 60_000;
 let claudeWarm = null; // { key, proc, timer }
@@ -260,7 +260,7 @@ const CONTEXT_PREFIX = "CONTEXTO DESTA CONVERSA";
 
 /**
  * Converte as mensagens no formato OpenAI (com tools) em system + prompt de texto.
- * warmable: pedido do Jurix IA (com contexto separado), que aproveita o Claude pré-aberto.
+ * warmable: pedido da Vya (com contexto separado), que aproveita o Claude pré-aberto.
  */
 function buildPrompt(request) {
   const system = [];
@@ -475,9 +475,9 @@ async function runCodex(path, { system, prompt, quick }) {
 
 // No --mode plan o Antigravity às vezes "monta um plano" e pede confirmação em vez de
 // responder (visto com pasta anexada), ou tenta rodar comando para editar (bloqueado
-// pelo sandbox, resposta vazia). O Jurix só quer texto ou o JSON das ferramentas.
+// pelo sandbox, resposta vazia). O Juvya só quer texto ou o JSON das ferramentas.
 const AGY_ANSWER_NOW =
-  "IMPORTANTE: você não tem terminal, arquivos nem comandos. Para usar uma ferramenta do Jurix, preencha tool_calls (uma vez cada). Para responder, escreva em content a resposta final dirigida ao usuário, como se falasse com ele (nunca um resumo do que você fez). Responda nesta mesma mensagem: não crie plano nem artefato e não peça confirmação.";
+  "IMPORTANTE: você não tem terminal, arquivos nem comandos. Para usar uma ferramenta do Juvya, preencha tool_calls (uma vez cada). Para responder, escreva em content a resposta final dirigida ao usuário, como se falasse com ele (nunca um resumo do que você fez). Responda nesta mesma mensagem: não crie plano nem artefato e não peça confirmação.";
 
 // Formato fixo da resposta (--json-schema): sem ele, o Antigravity tentava rodar comando
 // em ~metade dos pedidos de ação (medido: 3/6 respondiam; com ele e as descrições, 8/8).
@@ -492,7 +492,7 @@ const AGY_REPLY_SCHEMA = JSON.stringify({
     },
     tool_calls: {
       type: "array",
-      description: "Ferramentas do Jurix a chamar (cada uma uma vez). Vazio se já pode responder.",
+      description: "Ferramentas do Juvya a chamar (cada uma uma vez). Vazio se já pode responder.",
       items: {
         type: "object",
         properties: { name: { type: "string" }, arguments: { type: "object" } },
@@ -707,7 +707,7 @@ const LIMIT_RE =
   /usage limit|rate.?limit|limit reached|quota|resource.?exhausted|too many requests|\b429\b/i;
 
 /**
- * Executa uma tarefa do Jurix (request da fila) no motor escolhido.
+ * Executa uma tarefa do Juvya (request da fila) no motor escolhido.
  * { reply, quota }: quota (ou null) é a leitura mais recente da cota desse motor.
  * onPartial(texto até agora): só o Claude manda a resposta aos pedaços.
  */

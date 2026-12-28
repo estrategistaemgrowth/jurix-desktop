@@ -1,5 +1,5 @@
 // Voz e imagem dos agentes. Quem paga é o dono: a chave da OpenAI é dele, fica cifrada
-// neste computador e nunca vai para a nuvem do Jurix nem para a IA do agente. O agente
+// neste computador e nunca vai para a nuvem do Juvya nem para a IA do agente. O agente
 // só recebe as ferramentas (gerar_imagem, gerar_audio, transcrever_audio) pela ponte
 // local, e só se o dono marcou a área "Voz e imagem" e autorizou na janela do sistema.
 const { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } = require("node:fs");

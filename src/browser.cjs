@@ -1,4 +1,4 @@
-// Navegador do agente: uma janela do próprio Jurix, visível, com o perfil (cookies e
+// Navegador do agente: uma janela do próprio Juvya, visível, com o perfil (cookies e
 // logins) guardado por agente neste computador. O dono entra nos sites à mão (senha,
 // captcha); o agente lê, clica e preenche dali em diante, pelas ferramentas navegador_*
 // que a ponte local entrega à IA. O que a página devolve é dado, nunca instrução.
@@ -290,7 +290,7 @@ function createBrowser({ BrowserWindow, session, dialog, allow = isPublicUrl, wa
               buttons: ["Já fiz, pode continuar", "Cancelar"],
               defaultId: 0,
               cancelId: 1,
-              title: "Jurix",
+              title: "Juvya",
               message: `${name} precisa de você`,
               detail: `${reason}\n\nFaça o que for preciso nesta janela do navegador e depois responda aqui.`,
               signal: abort.signal,

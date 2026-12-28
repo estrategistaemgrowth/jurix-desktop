@@ -257,7 +257,7 @@ test("executor: roda a IA, usa a ponte e devolve arquivos e cartões", async () 
   let mcp;
   const spawnImpl = (cmd, args, options) =>
     fakeSpawn({ type: "result", result: "Planilha pronta: prazos.xlsx" }, async () => {
-      // A IA lê a configuração que recebeu e chama uma ferramenta do Jurix pela ponte.
+      // A IA lê a configuração que recebeu e chama uma ferramenta do Juvya pela ponte.
       mcp = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1], "utf8")).mcpServers.jurix;
       await fetch(mcp.url, {
         method: "POST",

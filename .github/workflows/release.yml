@@ -1,5 +1,5 @@
 # Gera os instaladores e publica no Release do GitHub ao criar uma tag vX.Y.Z.
-# Windows: Jurix-Setup.exe · Mac: Jurix.dmg (o .dmg só pode ser gerado num Mac).
+# Windows: Juvya-Setup.exe · Mac: Juvya.dmg (o .dmg só pode ser gerado num Mac).
 name: release
 
 on:
@@ -37,3 +37,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Sem isto o electron-builder não envia para release publicada há mais de 2 horas.
           EP_GH_IGNORE_TIME: "true"
+      # ponytail: cópias com o nome antigo, para os links "Jurix-Setup.exe" e "Jurix.dmg" que já
+      # circulam (site publicado antes da troca de marca, README, mensagens) não quebrarem.
+      # Remover quando o site no ar apontar para os nomes novos e os links antigos não importarem.
+      - name: Cópias com o nome antigo
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          for pair in "Juvya-Setup.exe:Jurix-Setup.exe" "Juvya.dmg:Jurix.dmg"; do
+            new="dist/${pair%%:*}"; old="dist/${pair##*:}"
+            if [ -f "$new" ]; then cp "$new" "$old"; gh release upload "$tag" "$old" --clobber; fi
+          done

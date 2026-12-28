@@ -1,6 +1,6 @@
 // Python e Node para os agentes que trabalham no computador. O que já existe é
 // aproveitado; o que falta vem dos endereços oficiais, em versão fixa e com a
-// assinatura (SHA-256) conferida, para uma pasta só do Jurix: não mexe no PATH, no
+// assinatura (SHA-256) conferida, para uma pasta só do Juvya: não mexe no PATH, no
 // registro nem em programas do usuário, e não pede senha de administrador.
 const { spawn } = require("node:child_process");
 const { createHash } = require("node:crypto");
@@ -158,7 +158,7 @@ function createRuntime({ root, platform = `${process.platform}-${process.arch}`,
       .then(status));
   }
 
-  /** PATH dos agentes: Python e Node do Jurix na frente do que o computador tem. */
+  /** PATH dos agentes: Python e Node do Juvya na frente do que o computador tem. */
   function path(base = process.env.PATH || process.env.Path || "") {
     const node = ownNode() || systemNode;
     return [existsSync(python) && dirname(python), node && dirname(node), !win && join(homedir(), ".local", "bin"), base].filter(Boolean).join(delimiter);

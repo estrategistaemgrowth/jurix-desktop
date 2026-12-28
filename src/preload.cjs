@@ -1,13 +1,13 @@
 // Ponte das telas de onboarding (arquivos locais do app) com o processo principal.
 // O site jurix.work roda na mesma janela e recebe SÓ o "anexar pasta" e o "abrir com o computador": o processo
-// principal confere que o pedido veio do Jurix e abre a janela de escolha do sistema.
+// principal confere que o pedido veio do Juvya e abre a janela de escolha do sistema.
 // As outras funções (onboarding, atualização) só existem nos arquivos do próprio app.
 const { contextBridge, ipcRenderer } = require("electron");
 
 if (location.protocol !== "file:") {
   contextBridge.exposeInMainWorld("jurixDesktop", {
     pickFolderDocuments: () => ipcRenderer.invoke("files:pick-folder"),
-    // Tela Agentes: abrir o Jurix junto com o computador.
+    // Tela Agentes: abrir o Juvya junto com o computador.
     getAutoStart: () => ipcRenderer.invoke("app:get-autostart"),
     setAutoStart: (on) => ipcRenderer.invoke("app:set-autostart", on === true),
     // Agentes que trabalham neste computador (0.3+). Autorizar e conectar abrem uma

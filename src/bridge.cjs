@@ -1,4 +1,4 @@
-// Ponte entre a IA que roda no computador e o Jurix da nuvem: um servidor MCP
+// Ponte entre a IA que roda no computador e o Juvya da nuvem: um servidor MCP
 // (HTTP) que só atende este computador (127.0.0.1). Cada execução ganha uma chave
 // própria, que morre com ela. O login do usuário nunca chega ao CLI: quem fala com
 // a nuvem é o processo do app.

@@ -1,10 +1,10 @@
 {
   "name": "jurix-desktop",
-  "productName": "Jurix",
-  "version": "0.3.1",
+  "productName": "Juvya",
+  "version": "0.3.2",
   "private": true,
-  "description": "Jurix com a IA da assinatura do próprio usuário (Claude, ChatGPT ou Gemini).",
-  "author": "Jurix",
+  "description": "Juvya com a IA da assinatura do próprio usuário (Claude, ChatGPT ou Gemini).",
+  "author": "Juvya",
   "homepage": "https://jurix.work",
   "main": "src/main.cjs",
   "scripts": {
@@ -24,8 +24,8 @@
   },
   "build": {
     "appId": "work.jurix.desktop",
-    "productName": "Jurix",
-    "copyright": "Jurix",
+    "productName": "Juvya",
+    "copyright": "Juvya",
     "directories": { "buildResources": "build", "output": "dist" },
     "files": ["src/**/*", "build/icon.png", "build/*.svg", "package.json"],
     "publish": [
@@ -39,7 +39,8 @@
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
       "icon": "build/icon.png",
-      "artifactName": "Jurix-Setup.${ext}"
+      "artifactName": "Juvya-Setup.${ext}",
+      "executableName": "Jurix"
     },
     "nsis": {
       "oneClick": true,
@@ -47,7 +48,7 @@
       "runAfterFinish": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "Jurix",
+      "shortcutName": "Juvya",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerSidebar": "build/installer-sidebar.bmp",
@@ -60,11 +61,11 @@
       "target": [{ "target": "dmg", "arch": ["universal"] }],
       "icon": "build/icon-1024.png",
       "category": "public.app-category.business",
-      "artifactName": "Jurix.${ext}",
+      "artifactName": "Juvya.${ext}",
       "identity": "-"
     },
     "dmg": {
-      "title": "Instalar o Jurix",
+      "title": "Instalar o Juvya",
       "background": "build/dmg-background.png",
       "window": { "width": 640, "height": 420 },
       "contents": [

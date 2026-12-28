@@ -2,7 +2,7 @@
 function createApi({ appUrl, version, getAuth, fetchImpl = fetch }) {
   return async (body) => {
     const token = (await getAuth())?.token;
-    if (!token) throw Object.assign(new Error("Entre no Jurix para o agente trabalhar."), { code: "NO_SESSION" });
+    if (!token) throw Object.assign(new Error("Entre no Juvya para o agente trabalhar."), { code: "NO_SESSION" });
     const res = await fetchImpl(`${appUrl}/api/agentes`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-Jurix-Desktop": version },
@@ -11,8 +11,8 @@ function createApi({ appUrl, version, getAuth, fetchImpl = fetch }) {
     const text = await res.text();
     if (res.headers.get("content-type")?.includes("application/x-ndjson")) {
       const done = parseDone(text);
-      if (!done) throw new Error("A conexão com o Jurix caiu no meio.");
-      if (done.status >= 400) throw new Error(done.body?.error || "O Jurix não conseguiu concluir.");
+      if (!done) throw new Error("A conexão com o Juvya caiu no meio.");
+      if (done.status >= 400) throw new Error(done.body?.error || "O Juvya não conseguiu concluir.");
       return done.body;
     }
     let json = {};
@@ -21,7 +21,7 @@ function createApi({ appUrl, version, getAuth, fetchImpl = fetch }) {
     } catch {
       /* resposta que não é JSON (queda do servidor) */
     }
-    if (!res.ok) throw new Error(json.error || `O Jurix respondeu com erro (${res.status}).`);
+    if (!res.ok) throw new Error(json.error || `O Juvya respondeu com erro (${res.status}).`);
     return json;
   };
 }
@@ -55,7 +55,7 @@ function createRemoteInbox({ rpc, api, onRun, allow = async () => true, now = Da
   };
 }
 
-// Relógio dos agentes: de minuto em minuto pergunta ao Jurix se algum agente do
+// Relógio dos agentes: de minuto em minuto pergunta ao Juvya se algum agente do
 // usuário está na hora. A nuvem decide e roda (com a sessão dele); aqui só chega
 // o resultado, que vira notificação. A IA continua vindo pela fila (worker.cjs).
 
@@ -77,7 +77,7 @@ function parseDone(text) {
 }
 
 /**
- * getAuth(): { token } ou null (fora do Jurix/deslogado).
+ * getAuth(): { token } ou null (fora do Juvya/deslogado).
  * onResult({ agent, status, summary, pending, quiet, threadId, error }).
  * getLocal(): ids dos agentes autorizados a rodar neste computador; quando é a vez
  * de um deles a nuvem devolve { run } e onRun(run) começa aqui.
@@ -149,7 +149,7 @@ function notificationFor(result) {
         ? `${result.agent}: ${pending} ${pending === 1 ? "item espera" : "itens esperam"} você`
         : `${result.agent} terminou`,
     // Só a contagem e o nome: a tela de bloqueio não mostra dado de cliente.
-    body: "Clique para ver no Jurix.",
+    body: "Clique para ver no Juvya.",
   };
 }
 

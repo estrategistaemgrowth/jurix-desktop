@@ -1,5 +1,5 @@
 // Agentes que trabalham no computador: o app sobe a IA do usuário escondida (sem
-// janela de terminal), numa pasta de trabalho, e ela fala com o Jurix pela ponte
+// janela de terminal), numa pasta de trabalho, e ela fala com o Juvya pela ponte
 // local (bridge.cjs). O que o agente pode fazer vem de DUAS chaves: o que está no
 // cadastro dele na nuvem e o que o dono autorizou NESTE computador, numa janela do
 // próprio sistema. Vale sempre a mais restrita.
@@ -45,10 +45,10 @@ function snapshot(dir, depth = 4, out = new Map(), base = "") {
   }
   return out;
 }
-// Caminho com mais de 200 caracteres fica fora da lista (o Jurix recusaria o resultado inteiro).
+// Caminho com mais de 200 caracteres fica fora da lista (o Juvya recusaria o resultado inteiro).
 const changedFiles = (before, after) => [...after].filter(([file, mark]) => file.length <= 200 && before.get(file) !== mark).map(([file]) => file).slice(0, 50);
 
-/** O que a tela mostra enquanto a IA usa uma ferramenta dela (não as do Jurix). */
+/** O que a tela mostra enquanto a IA usa uma ferramenta dela (não as do Juvya). */
 function toolStep(name) {
   if (/mcp/i.test(name)) return null; // a ponte já avisa
   if (/web|url|browser|fetch/i.test(name)) return "Pesquisando na internet";
@@ -119,7 +119,7 @@ const DRIVERS = {
       // O Antigravity lê conexões de um plugin da pasta de trabalho.
       const plugin = join(cwd, ".agents", "plugins", "jurix");
       mkdirSync(plugin, { recursive: true });
-      writeFileSync(join(plugin, "plugin.json"), JSON.stringify({ name: "jurix", version: "1.0.0", description: "Dados do Jurix" }));
+      writeFileSync(join(plugin, "plugin.json"), JSON.stringify({ name: "jurix", version: "1.0.0", description: "Dados do Juvya" }));
       writeFileSync(join(plugin, "mcp_config.json"), JSON.stringify({ mcpServers: { jurix: { url, headers: { Authorization: `Bearer ${key}` } } } }), { mode: 0o600 });
       return {
         cleanup: () => rmSync(join(cwd, ".agents"), { recursive: true, force: true }),
@@ -311,7 +311,7 @@ function createLocalAgents({ api, getEngine, bridge, runtime, connections, brows
             setStep(`Usando ${conn.label(name)}`);
             return conn.call(name, args);
           }
-          setStep(steps.get(name) || "Consultando o Jurix");
+          setStep(steps.get(name) || "Consultando o Juvya");
           const r = await api({ action: "ferramenta", id: agentId, runId: setup.runId, name, args });
           collected.actions.push(...(r.actions || []));
           if (r.source) collected.sources.push(r.source);

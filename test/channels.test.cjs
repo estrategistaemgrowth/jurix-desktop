@@ -116,7 +116,7 @@ test("discord: só quem mandou o código e foi confirmado comanda; bot e estranh
 test("discord: recusado na janela do sistema não comanda; código vale uma vez", async () => {
   const { channel, state, drain, connect } = fake(discord, discordService, { confirm: false });
   const { code } = await connect(DISCORD_TOKEN, DISCORD_CHANNEL);
-  state.inbox.push(dMsg(`jurix ${code}`), dMsg(`jurix ${code}`), dMsg("liste os prazos"));
+  state.inbox.push(dMsg(`juvya ${code}`), dMsg(`jurix ${code}`), dMsg("liste os prazos"));
   await drain();
   assert.equal(state.asked.length, 1);
   assert.equal(channel.connected(), false);
@@ -148,7 +148,7 @@ test("discord: token revogado para a volta com aviso; resposta comprida vai em p
   channel.start();
   await new Promise((r) => setTimeout(r, 30));
   assert.match(channel.status().error, /recusou o token/);
-  assert.deepEqual(channel.disconnect(), { bot: null, channel: null, user: null, code: null, error: undefined });
+  assert.deepEqual(channel.disconnect(), { bot: null, channel: null, user: null, code: null, word: "JUVYA", error: undefined });
   assert.deepEqual(chunks("abcde", 2), ["ab", "cd", "e"]);
 });
 

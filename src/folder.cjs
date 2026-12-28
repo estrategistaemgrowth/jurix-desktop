@@ -1,4 +1,4 @@
-// "Anexar pasta" do Jurix IA: lê só os documentos da pasta que o próprio advogado
+// "Anexar pasta" da Vya: lê só os documentos da pasta que o próprio advogado
 // escolheu na janela do sistema. Só leitura, só o primeiro nível (subpastas não
 // entram), só formatos de documento e com limite; nada é alterado no disco.
 const { readdirSync, readFileSync, statSync } = require("node:fs");

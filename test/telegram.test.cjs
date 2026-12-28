@@ -86,7 +86,7 @@ test("telegram: conversa recusada na janela do sistema não comanda; código val
   const { code } = await telegram.connect(TOKEN);
   telegram.stop();
   await new Promise((r) => setTimeout(r, 20));
-  say(`JURIX ${code}`);
+  say(`JUVYA ${code}`);
   say(`JURIX ${code}`);
   say("liste os prazos");
   await drain();
@@ -99,5 +99,5 @@ test("telegram: resposta comprida vai em pedaços; desconectar apaga o token", a
   assert.deepEqual(chunks("a".repeat(9000)).map((c) => c.length), [4000, 4000, 1000]);
   const { telegram } = fake();
   await telegram.connect(TOKEN);
-  assert.deepEqual(telegram.disconnect(), { bot: null, chat: null, code: null, error: undefined });
+  assert.deepEqual(telegram.disconnect(), { bot: null, chat: null, code: null, word: "JUVYA", error: undefined });
 });

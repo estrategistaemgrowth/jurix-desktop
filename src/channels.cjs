@@ -1,4 +1,4 @@
-// Canais Discord e Slack da Jurix IA, no molde do Telegram (telegram.cjs). O advogado cria
+// Canais Discord e Slack da Vya, no molde do Telegram (telegram.cjs). O advogado cria
 // um bot só dele, convida para um canal dele e cola aqui o token e o canal. É este
 // computador que pergunta ao serviço se chegou mensagem: nada fica exposto na internet,
 // o token não sai daqui (fica cifrado) e só comanda a pessoa que mandou o código da tela
@@ -9,7 +9,7 @@ const { randomBytes } = require("node:crypto");
 const { readFileSync, writeFileSync, rmSync } = require("node:fs");
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sem 0/O, 1/I/L
-const CODE_RE = /^\s*jurix[\s:-]+([a-z0-9]{4})[\s-]?([a-z0-9]{4})\s*$/i;
+const CODE_RE = /^\s*(?:juvya|jurix)[\s:-]+([a-z0-9]{4})[\s-]?([a-z0-9]{4})\s*$/i;
 const CODE_MS = 15 * 60_000;
 const MAX_TEXT = 4000;
 const RETRY_MS = 10_000;
@@ -197,7 +197,7 @@ function createChannel(driver, { file, safe, api, confirmChat, onRun, fetchImpl 
       const name = (driver.userName && (await driver.userName(ctx(), message.userId).catch(() => null))) || message.userName || message.userId;
       if (!(await confirmChat({ name, channel: load().channelName }))) return;
       save({ userId: message.userId, userName: name });
-      await sendNow(`${driver.label} conectado. Mande o pedido por aqui, do jeito que você falaria com a equipe. Lembre: o computador precisa ficar ligado com o Jurix aberto.`);
+      await sendNow(`${driver.label} conectado. Mande o pedido por aqui, do jeito que você falaria com a equipe. Lembre: o computador precisa ficar ligado com o Juvya aberto.`);
       return;
     }
     if (message.userId !== load().userId) return;
@@ -209,7 +209,7 @@ function createChannel(driver, { file, safe, api, confirmChat, onRun, fetchImpl 
       await send(answer.text);
       for (const run of answer.runs || []) onRun(run);
     } catch (e) {
-      await send(e.code === "NO_SESSION" ? "O Jurix do seu computador está sem login. Abra o Jurix e entre na conta." : "Não consegui terminar esse pedido agora. Tente de novo em alguns minutos.");
+      await send(e.code === "NO_SESSION" ? "O Juvya do seu computador está sem login. Abra o Juvya e entre na conta." : "Não consegui terminar esse pedido agora. Tente de novo em alguns minutos.");
       if (e.code !== "NO_SESSION") log.error(`[jurix-desktop] ${driver.label}: ${e.message}`);
     }
   }
@@ -257,6 +257,7 @@ function createChannel(driver, { file, safe, api, confirmChat, onRun, fetchImpl 
         channel: s.token ? s.channelName : null,
         user: s.userName || null,
         code: pending ? `${pending.code.slice(0, 4)}-${pending.code.slice(4)}` : null,
+        word: "JUVYA",
         error: error || (blind ? driver.blindHelp : "") || undefined,
       };
     },

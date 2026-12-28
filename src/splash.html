@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'">
-<title>Jurix</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@800&display=swap">
+<title>Juvya</title>
 <style>
   :root { --ink: #061b31; --primary: #7232f1; --ease: cubic-bezier(.22,.61,.36,1); }
   html, body { height: 100%; margin: 0; }
@@ -24,11 +23,6 @@
     box-shadow: 0 24px 60px -18px rgba(114,50,241,.75);
     animation: enter .9s var(--ease) both, breathe 2.8s var(--ease) .9s infinite alternate;
   }
-  .word {
-    font: 800 34px/1 "Schibsted Grotesk", system-ui, sans-serif;
-    letter-spacing: -.02em;
-    animation: rise .7s var(--ease) .25s both;
-  }
   .bar {
     width: 160px; height: 3px; border-radius: 3px; overflow: hidden;
     background: rgba(255,255,255,.12);
@@ -44,14 +38,13 @@
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
   @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
   @media (prefers-reduced-motion: reduce) {
-    .mark, .word, .bar, .bar::after { animation: none; }
+    .mark, .bar, .bar::after { animation: none; }
   }
 </style>
 </head>
 <body>
-  <div class="stage" role="status" aria-label="Abrindo o Jurix">
+  <div class="stage" role="status" aria-label="Abrindo o Juvya">
     <img class="mark" src="../build/icon.png" alt="">
-    <div class="word">Jurix</div>
     <div class="bar"></div>
   </div>
 </body>
